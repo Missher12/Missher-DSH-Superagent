@@ -1,0 +1,336 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-ui:
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans SC",
+    "Source Han Sans SC",
+    Arial,
+    sans-serif;
+  --font-code:
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+}
+
+@layer base {
+  html,
+  body,
+  button,
+  input,
+  textarea,
+  select {
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  .dark body,
+  html.dark body {
+    background-color: #0b1120;
+    color: #f1f5f9;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+/* Unified numeric display rules: always round 0, tabular alignment, never slashed zero */
+.numeric-text,
+.table-number,
+.order-number,
+.phone-number,
+.stat-number,
+.date-number {
+  font-family: var(--font-ui);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "zero" 0;
+}
+
+/* Monospace strictly restricted to code blocks and command previews */
+.code-block {
+  font-family: var(--font-code);
+}
+
+/* Subtle custom scrollbars for studio panes */
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.55);
+}
+
+.dark .studio-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.4);
+}
+
+/* Stable scrollbar gutter prevents centered pages from shifting horizontally when content height changes */
+.studio-page-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* Unified luminous architectural canvas background (zero dots) */
+.studio-canvas-bg {
+  background-color: #f5f7fb;
+  background-image:
+    radial-gradient(62% 52% at 10% 0%, rgba(191, 219, 254, 0.44) 0%, rgba(191, 219, 254, 0) 68%),
+    radial-gradient(54% 48% at 92% 100%, rgba(207, 250, 254, 0.42) 0%, rgba(207, 250, 254, 0) 70%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+}
+
+.dark .studio-canvas-bg {
+  background-color: #070b14;
+  background-image:
+    radial-gradient(62% 52% at 10% 0%, rgba(30, 58, 138, 0.24) 0%, rgba(30, 58, 138, 0) 68%),
+    radial-gradient(54% 48% at 92% 100%, rgba(14, 116, 144, 0.16) 0%, rgba(14, 116, 144, 0) 70%),
+    linear-gradient(180deg, #0b1120 0%, #070b14 100%);
+}
+
+/* Unified light studio-pop-in entrance & frosted glass utilities for modals and drawers */
+@keyframes studio-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes studio-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-studio-overlay {
+  animation: studio-fade-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.studio-pop-in,
+.animate-studio-modal,
+.animate-studio-drawer {
+  animation: studio-pop-in 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@property --rainbow-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes studio-rainbow-spin {
+  to {
+    --rainbow-angle: 360deg;
+  }
+}
+
+@keyframes studio-rainbow-slide {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+/* Crisp 2px rotating rainbow marquee border for actively working nodes & working UI surfaces */
+.studio-rainbow-border {
+  background: conic-gradient(
+    from var(--rainbow-angle),
+    #3b82f6,
+    #06b6d4,
+    #10b981,
+    #f59e0b,
+    #ec4899,
+    #8b5cf6,
+    #3b82f6
+  );
+  animation: studio-rainbow-spin 3.2s linear infinite;
+}
+
+.studio-rainbow-glow {
+  background: conic-gradient(
+    from var(--rainbow-angle),
+    rgba(59, 130, 246, 0.35),
+    rgba(6, 182, 212, 0.3),
+    rgba(16, 185, 129, 0.28),
+    rgba(245, 158, 11, 0.28),
+    rgba(236, 72, 153, 0.32),
+    rgba(139, 92, 246, 0.35),
+    rgba(59, 130, 246, 0.35)
+  );
+  animation: studio-rainbow-spin 3.2s linear infinite;
+}
+
+/* Razor-thin flowing horizontal rainbow marquee strip for active working stage */
+.studio-rainbow-bar {
+  background: linear-gradient(
+    90deg,
+    #3b82f6 0%,
+    #06b6d4 16%,
+    #10b981 33%,
+    #f59e0b 50%,
+    #ec4899 67%,
+    #8b5cf6 84%,
+    #3b82f6 100%
+  );
+  background-size: 200% 100%;
+  animation: studio-rainbow-slide 2.8s linear infinite;
+}
+
+@keyframes studio-edge-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes studio-edge-stream {
+  from {
+    stroke-dashoffset: 44;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes studio-edge-stream-spark {
+  from {
+    stroke-dashoffset: 64;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.studio-edge-flow {
+  animation: studio-edge-flow 1.4s linear infinite;
+}
+
+.studio-edge-stream {
+  animation: studio-edge-stream 0.95s linear infinite;
+}
+
+.studio-edge-stream-spark {
+  animation: studio-edge-stream-spark 0.85s linear infinite;
+}
+
+/* Unified subtle soft outer glows for topology member nodes by execution status */
+.node-glow-completed {
+  box-shadow:
+    0 6px 20px -6px rgba(16, 185, 129, 0.22),
+    0 0 0 1px rgba(16, 185, 129, 0.14);
+}
+.dark .node-glow-completed {
+  box-shadow:
+    0 8px 22px -6px rgba(16, 185, 129, 0.28),
+    0 0 0 1px rgba(52, 211, 153, 0.16);
+}
+
+.node-glow-working {
+  box-shadow:
+    0 10px 28px -8px rgba(59, 130, 246, 0.30),
+    0 0 16px -4px rgba(6, 182, 212, 0.20);
+}
+.dark .node-glow-working {
+  box-shadow:
+    0 10px 30px -6px rgba(59, 130, 246, 0.42),
+    0 0 18px -4px rgba(6, 182, 212, 0.26);
+}
+
+.node-glow-rework {
+  box-shadow:
+    0 6px 20px -6px rgba(245, 158, 11, 0.26),
+    0 0 0 1px rgba(245, 158, 11, 0.18);
+}
+.dark .node-glow-rework {
+  box-shadow:
+    0 8px 22px -6px rgba(245, 158, 11, 0.32),
+    0 0 0 1px rgba(251, 191, 36, 0.20);
+}
+
+.node-glow-blocked {
+  box-shadow:
+    0 6px 20px -6px rgba(239, 68, 68, 0.24),
+    0 0 0 1px rgba(239, 68, 68, 0.18);
+}
+.dark .node-glow-blocked {
+  box-shadow:
+    0 8px 22px -6px rgba(239, 68, 68, 0.32),
+    0 0 0 1px rgba(248, 113, 113, 0.22);
+}
+
+.node-glow-waiting {
+  box-shadow:
+    0 5px 18px -6px rgba(99, 102, 241, 0.16),
+    0 0 0 1px rgba(148, 163, 184, 0.16);
+}
+.dark .node-glow-waiting {
+  box-shadow:
+    0 6px 18px -6px rgba(129, 140, 248, 0.20),
+    0 0 0 1px rgba(148, 163, 184, 0.14);
+}
+
+.node-glow-idle {
+  box-shadow:
+    0 4px 14px -6px rgba(15, 23, 42, 0.10),
+    0 0 0 1px rgba(148, 163, 184, 0.10);
+}
+.dark .node-glow-idle {
+  box-shadow:
+    0 6px 16px -6px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(148, 163, 184, 0.10);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-studio-overlay,
+  .studio-pop-in,
+  .animate-studio-modal,
+  .animate-studio-drawer,
+  .studio-edge-flow,
+  .studio-edge-stream,
+  .studio-edge-stream-spark,
+  .studio-rainbow-border,
+  .studio-rainbow-glow,
+  .studio-rainbow-bar {
+    animation: none;
+  }
+}
+
+
+
+

@@ -1,0 +1,6 @@
+{
+  "name": "Superagent Studio",
+  "description": "DSH 多智能体团队编排、任务调度与本地工作台",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

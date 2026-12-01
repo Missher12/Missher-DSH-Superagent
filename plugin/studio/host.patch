@@ -1,0 +1,667 @@
+--- a/src/utils/analytics.ts
++++ b/src/utils/analytics.ts
+@@ -1,3 +1,4 @@
++import {samples} from './samples'
+ import type { TeamPhase, TeamProject } from '../types/superagent';
+ import { getTeamCompletionCounts } from './filters';
+ 
+@@ -249,6 +250,7 @@
+     0,
+   );
+ 
++  if(teams[0]?.sampledAt){const at=teams[0].sampledAt;return {activeTeamsCount:activeTeams.length,totalTeamsCount:teams.length,avgResourcePercent,totalDeliverables,runningMembersCount,resourceByTeam,deliveryTrend:samples('deliveries',at,{slot:new Date(at).toLocaleTimeString(),deliverables:totalDeliverables,completedNodes:totalCompletedNodes,avgResource:avgResourcePercent})}}
+   // Build deterministic 5-point delivery & node-completion trajectory anchored to real team totals
+   const slots = ['15:30', '16:15', '16:50', '17:20', '当前'];
+   const deliverableWeights = [0.2, 0.4, 0.6, 0.85, 1];
+@@ -328,6 +330,8 @@
+     0,
+     Math.min(100, Math.round(member.contextPercent || 0)),
+   );
++  if(team.sampledAt){const at=team.sampledAt, checks=team.interfaceChecks.filter(c=>c.memberName===member.name&&c.status!=='pending'),passed=checks.filter(c=>c.status==='passed').length
++    return {currentContextPercent,approxUsedK:Math.round((member.pressure?.used??0)/1000),contextTrend:member.pressure?samples('context:'+team.id+':'+member.id,at,{step:new Date(at).toLocaleTimeString(),usage:currentContextPercent}):[],deliverySuccessRate:checks.length?Math.round(passed*100/checks.length):0,hasDeliveryActivity:checks.length>0,successStatusLabel:checks.length?passed+' / '+checks.length+' 项通过':'暂无检查结果',deliverablesCount:member.deliveredFilesCount,reworkCount:member.reworkCount,toolCallsCount:member.messages.flatMap(m=>m.toolCalls??[]).length}}
+   const approxUsedK = Math.round((currentContextPercent / 100) * 128);
+   const ownedDeliverables = team.deliverables.filter((f) => f.memberId === member.id).length;
+   const deliverablesCount = Math.max(member.deliveredFilesCount || 0, ownedDeliverables);
+@@ -544,6 +548,8 @@
+     Math.min(100, Math.round(avgContext * 0.72 + concurrencyRatio * 28)),
+   );
+ 
++  if(teams[0]?.sampledAt){const at=teams[0].sampledAt, avgResponseMs=teams[0].syncMs??0,util=totalMembersCount?Math.round(100*activeMembersCount/totalMembersCount):0
++    return {activeTasksCount:activeTeams.length,totalTasksCount:teams.length,avgResponseMs,totalResourceUtilization:util,activeMembersCount,totalMembersCount,efficiencyLabel:activeTeams.some(t=>t.phase==='paused')?'需关注':'高效稳定',trend:samples('performance',at,{slot:new Date(at).toLocaleTimeString(),avgResponseMs,utilizationPercent:util})}}
+   const durations: number[] = [];
+   for (const member of allMembers) {
+     for (const msg of member.messages) {
+@@ -624,6 +630,8 @@
+  */
+ export function computeTopologyMemoryMetrics(team: TeamProject): TopologyMemoryMetrics {
+   const nodeCount = team.members.length;
++  if(team.sampledAt){const pressure=team.members.flatMap(m=>m.pressure?[m.pressure]:[])
++    return {nodeCount,totalContextK:Math.round(pressure.reduce((sum,p)=>sum+p.used,0)/1000),memoryMb:team.hostMemoryMb??0,avgContextPercent:pressure.length?Math.round(pressure.reduce((sum,p)=>sum+p.percent,0)/pressure.length):0}}
+   const totalContextK = team.members.reduce(
+     (sum, m) => sum + Math.round((Math.max(0, Math.min(100, m.contextPercent || 0)) / 100) * 128),
+     0,
+@@ -654,6 +662,7 @@
+  */
+ export function buildInitialTopologyMemorySeries(team: TeamProject): TopologyMemoryPoint[] {
+   const current = computeTopologyMemoryMetrics(team);
++  if(team.sampledAt)return [{...current,label:new Date(team.sampledAt).toLocaleTimeString(),eventNote:'打开工作台时的实测'}]
+   const totalNodes = Math.max(1, current.nodeCount);
+ 
+   if (totalNodes === 1) {
+--- a/src/components/NewTaskModal.tsx
++++ b/src/components/NewTaskModal.tsx
+@@ -1,3 +1,4 @@
++import {isDsh} from '../runtime-mode'
+ import { useEffect, useState } from 'react';
+ import {
+   ChevronDown,
+@@ -114,12 +115,13 @@
+ 
+     try {
+       const ws = workspaces.find((w) => w.id === draft.workspaceId);
+-      const response = await fetch('/api/decompose-plan', {
++      const response = await fetch(isDsh ? '/orchestrator/api/studio/decompose' : '/api/decompose-plan', {
+         method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
++        headers: { 'Content-Type': 'application/json', 'x-orchestrator-request':'1' },
+         body: JSON.stringify({
+           title: draft.title.trim(),
+           objective,
++          model: !isDsh || draft.model.modelId === 'dsh-default' ? undefined : {provider:JSON.parse(draft.model.modelId)[0],model:JSON.parse(draft.model.modelId)[1]},
+           workspaceName: draft.workspaceMode === 'existing' ? ws?.title : undefined,
+         }),
+       });
+--- a/src/components/FilePreviewModal.tsx
++++ b/src/components/FilePreviewModal.tsx
+@@ -8,6 +8,7 @@
+ }
+ 
+ export function FilePreviewModal({ file, onClose }: FilePreviewModalProps) {
++  const [error,setError]=useState('');
+   const [copied, setCopied] = useState(false);
+ 
+   useEffect(() => {
+@@ -56,12 +57,18 @@
+                 {file.path}
+               </h2>
+               <p className="text-xs text-slate-500 dark:text-slate-400 numeric-text">
+-                交付成员：{file.memberName} · 更新于 {file.updatedAt} · +{file.linesAdded} / -{file.linesRemoved} 行
++                交付成员：{file.memberName} · 更新于 {file.updatedAt}
+               </p>
+             </div>
+           </div>
+ 
+           <div className="flex items-center gap-1.5 shrink-0">
++            {file.downloadPath && <button type="button" className="px-3 text-xs" onClick={async()=>{
++              try{setError('');const res=await fetch('/orchestrator/api/'+file.downloadPath,{headers:{'x-orchestrator-request':'1'}})
++                if(!res.ok)throw new Error((await res.json()).error||'下载失败')
++                const url=URL.createObjectURL(await res.blob()),a=document.createElement('a');a.href=url;a.download=file.path.split('/').pop()||'download';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
++              }catch(e){setError(e instanceof Error?e.message:String(e))}
++            }}>下载原文件</button>}{error && <span role="alert">{error}</span>}
+             <button
+               type="button"
+               onClick={handleCopy}
+--- a/src/components/ProjectProgressSidebar.tsx
++++ b/src/components/ProjectProgressSidebar.tsx
+@@ -222,7 +222,7 @@
+                 {teams.map((t) => {
+                   const selected = t.id === activeTeam.id;
+                   const isConfirming = confirmDeleteId === t.id;
+-                  const canDelete = teams.length > 1;
++                  const canDelete = ['completed','stopped'].includes(t.phase);
+                   return (
+                     <div
+                       key={t.id}
+@@ -276,7 +276,7 @@
+                               }}
+                               className="h-6 px-1.5 rounded-md bg-red-600 text-white hover:bg-red-700 text-[11px] leading-none font-medium transition-colors"
+                             >
+-                              删除
++                              归档
+                             </button>
+                             <button
+                               type="button"
+@@ -308,8 +308,8 @@
+                                 if (!canDelete) return;
+                                 setConfirmDeleteId(t.id);
+                               }}
+-                              aria-label={`删除任务「${t.name}」`}
+-                              title={canDelete ? `删除任务「${t.name}」` : '至少保留 1 个协作任务'}
++                              aria-label={`归档任务「${t.name}」`}
++                              title={canDelete ? `归档任务「${t.name}」` : '结束任务后可以归档'}
+                               className={`w-6 h-6 rounded-lg inline-flex items-center justify-center shrink-0 transition-opacity duration-150 ${
+                                 canDelete
+                                   ? 'text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50/90 dark:hover:bg-red-950/60 opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100'
+--- a/src/components/WorkflowEditorModal.tsx
++++ b/src/components/WorkflowEditorModal.tsx
+@@ -589,7 +589,7 @@
+                             指定模型
+                           </span>
+                           <select
+-                            value={selectedMember.model.modelId}
++                            disabled={isProtectedRole} title={isProtectedRole?"在此成员的 DSH 对话中选择模型":undefined} value={selectedMember.model.modelId}
+                             onChange={(e) =>
+                               updateSelected({
+                                 model: { ...selectedMember.model, modelId: e.target.value },
+@@ -610,7 +610,7 @@
+                             思考强度
+                           </span>
+                           <select
+-                            value={selectedMember.model.effort}
++                            disabled={isProtectedRole} value={selectedMember.model.effort}
+                             onChange={(e) =>
+                               updateSelected({
+                                 model: {
+--- a/src/components/SettingsView.tsx
++++ b/src/components/SettingsView.tsx
+@@ -1,4 +1,6 @@
+-import { useState, type ReactNode } from 'react';
++import {isDsh} from '../runtime-mode'
++import { request, hostManage, promptHistory } from '../host'
++import { useEffect, useState, type ReactNode } from 'react';
+ import {
+   ArrowUpRight,
+   BarChart3,
+@@ -77,6 +79,7 @@
+       type="button"
+       role="switch"
+       aria-checked={checked}
++      disabled={isDsh && ariaLabel.includes("原生子代理")} title={isDsh && ariaLabel.includes("原生子代理")?"受管团队统一由 SuperAgent 派工":undefined}
+       aria-label={ariaLabel}
+       onClick={() => onChange(!checked)}
+       className={`group relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+@@ -224,27 +227,35 @@
+ 
+   const selectedPrompt =
+     settings.prompts.find((p) => p.id === selectedPromptId) ?? settings.prompts[0];
+-  const currentPromptDraft =
+-    promptDrafts[selectedPrompt.id] ?? selectedPrompt.content;
+-  const promptDirty = currentPromptDraft !== selectedPrompt.content;
++  const currentPromptDraft = selectedPrompt ? promptDrafts[selectedPrompt.id] ?? selectedPrompt.content : '';
++  const promptDirty = !!selectedPrompt && currentPromptDraft !== selectedPrompt.content;
++  const [history, setHistory] = useState<Awaited<ReturnType<typeof promptHistory>> | null>(null);
++  const [historyError, setHistoryError] = useState('');
++  useEffect(() => {
++    let active = true;
++    setHistory(null);
++    setHistoryError('');
++    if (showHistory && selectedPrompt && !isDsh) setHistory(selectedPrompt.history);
++    if (showHistory && selectedPrompt && isDsh) {
++      promptHistory(selectedPrompt.id).then(items => { if (active) setHistory(items); })
++        .catch(err => { if (active) setHistoryError(String(err?.message || err)); });
++    }
++    return () => { active = false; };
++  }, [showHistory, selectedPrompt?.id, selectedPrompt?.version]);
+ 
+   const projectWorkspaces = workspaces.filter((w) => !w.isRootTaskDir);
+ 
+-  const handleTestMcp = (connId: string) => {
+-    const now = new Date();
+-    const hh = String(now.getHours()).padStart(2, '0');
+-    const mm = String(now.getMinutes()).padStart(2, '0');
+-    const nextConns = settings.mcpConnections.map((c) =>
+-      c.id === connId
+-        ? { ...c, testStatus: 'ok' as const, lastTestedAt: `${hh}:${mm}` }
+-        : c,
+-    );
+-    onUpdateSettings(
+-      { ...settings, mcpConnections: nextConns },
+-      'MCP 连接测试通过，7 项调度能力均已就绪。',
+-    );
+-  };
+-
++  const [auth,setAuth]=useState<{id:string;action:'test'|'configuration';transport:'http'|'stdio'}|null>(null)
++  const [token,setToken]=useState(''),[feedback,setFeedback]=useState(''),[pending,setPending]=useState(false)
++  const [tested,setTested]=useState<Record<string,string>>({})
++  const handleTestMcp=(id:string)=>{if(!isDsh){setFeedback('网页预览使用示例连接，实测请在 DSH 内打开。');return}setFeedback('');setToken('');setAuth({id,action:'test',transport:'http'})}
++  const submitToken=async()=>{if(!auth||pending)return;setPending(true)
++    try { const data=await request('mcp/clients/'+auth.id+'/'+auth.action,'POST',{token,transport:auth.transport})
++      if(auth.action==='configuration'){await navigator.clipboard.writeText(JSON.stringify(data,null,2));setCopiedId(auth.id);setFeedback('已复制带授权令牌的配置。')}
++      else {setTested(prev=>({...prev,[auth.id]:new Date().toLocaleTimeString()}));setFeedback('已通过 DSH 的 MCP 连接测试。')}
++      setAuth(null);setToken('')
++    }catch(e){setFeedback(e instanceof Error?e.message:String(e))}finally{setPending(false)}
++  }
+   const handleToggleWorkspaceAuth = (connId: string, wsId: string) => {
+     const nextConns = settings.mcpConnections.map((c) => {
+       if (c.id !== connId) return c;
+@@ -259,47 +270,10 @@
+     onUpdateSettings({ ...settings, mcpConnections: nextConns });
+   };
+ 
+-  const handleCopyMcpSnippet = async (
+-    connId: string,
+-    transport: 'stdio' | 'http',
+-    endpoint: string,
+-  ) => {
+-    const snippet =
+-      transport === 'stdio'
+-        ? JSON.stringify(
+-            {
+-              mcpServers: {
+-                'dsh-superagent': {
+-                  command: 'npx',
+-                  args: ['-y', '@missher/dsh-superagent-mcp', '--stdio'],
+-                },
+-              },
+-            },
+-            null,
+-            2,
+-          )
+-        : JSON.stringify(
+-            {
+-              mcpServers: {
+-                'dsh-superagent': {
+-                  type: 'streamable-http',
+-                  url: endpoint,
+-                },
+-              },
+-            },
+-            null,
+-            2,
+-          );
+-    try {
+-      await navigator.clipboard.writeText(snippet);
+-      setCopiedId(connId);
+-      setTimeout(() => setCopiedId(null), 1800);
+-    } catch {
+-      // Ignore clipboard failure
+-    }
+-  };
+-
++  const handleCopyMcpSnippet=(id:string,transport:'http'|'stdio',_endpoint:string)=>{if(!isDsh){setFeedback('网页预览使用示例配置，真实连接凭据可在 DSH 内复制。');return}setToken('');setFeedback('');setAuth({id,action:'configuration',transport})}
+   const handleSavePrompt = () => {
++    if (!selectedPrompt) return;
++    if (!isDsh) {
+     const nextVersionNum =
+       Number(selectedPrompt.version.replace(/^v/, '').split('.')[1] ?? 0) + 1;
+     const nextVersion = `v1.${nextVersionNum}.0`;
+@@ -329,6 +303,11 @@
+       { ...settings, prompts: nextPrompts },
+       `已保存「${selectedPrompt.roleName}」提示词（${nextVersion}）。`,
+     );
++      return;
++    }
++    const prompts = settings.prompts.map(p => p.id === selectedPrompt.id ? { ...p, content: currentPromptDraft } : p);
++    onUpdateSettings({ ...settings, prompts });
++
+   };
+ 
+   const handleResetPrompt = () => {
+@@ -347,6 +326,12 @@
+   return (
+     <main className="flex-1 studio-page-scroll studio-scroll studio-canvas-bg">
+       <div className="max-w-[1000px] mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
++        {feedback && <p role="status" className="text-sm px-3 py-2">{feedback}</p>}
++        {auth && <form className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl border" onSubmit={e=>{e.preventDefault();void submitToken()}}>
++          <label>连接令牌 <input type="password" autoFocus required autoComplete="off" value={token} onChange={e=>setToken(e.target.value)} /></label>
++          <select value={auth.transport} onChange={e=>setAuth({...auth,transport:e.target.value as 'http'|'stdio'})}><option value="http">HTTP</option><option value="stdio">stdio</option></select>
++          <button disabled={pending}>{pending?'处理中…':auth.action==='test'?'测试连接':'复制配置'}</button><button type="button" onClick={()=>{setAuth(null);setToken('')}}>取消</button></form>}
++        {isDsh && <button className="text-xs text-blue-600" onClick={hostManage}>DSH 高级管理 · 来源授权与连接凭据</button>}
+         {/* Frosted Page Header + Primary Section Switch + Compact Module Links */}
+         <header className={`${GLASS_CARD_CLASS} px-5 py-4 space-y-3.5`}>
+           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+@@ -672,10 +657,8 @@
+                     <input
+                       type="text"
+                       aria-label="任务工作区根目录"
+-                      value={settings.taskRootDir}
+-                      onChange={(e) =>
+-                        onUpdateSettings({ ...settings, taskRootDir: e.target.value })
+-                      }
++                      key={settings.taskRootDir} defaultValue={settings.taskRootDir}
++                      onBlur={e=>{if(e.currentTarget.value!==settings.taskRootDir)onUpdateSettings({...settings,taskRootDir:e.currentTarget.value.trim()})}}
+                       className={`${INPUT_BASE_CLASS} w-full pl-9`}
+                     />
+                   </div>
+@@ -792,12 +775,12 @@
+                           </div>
+                           <div className="text-xs leading-none text-slate-500 dark:text-slate-400 numeric-text">
+                             传输协议：{conn.transport === 'stdio' ? '本机 stdio' : 'Streamable HTTP'}
+-                            {conn.lastTestedAt ? ` · 上次测试 ${conn.lastTestedAt}` : ''}
++                            {conn.lastTestedAt ? ` · 上次测试 ${tested[conn.id]}` : ''}
+                           </div>
+                         </div>
+ 
+                         <div className="flex items-center gap-2">
+-                          {conn.testStatus === 'ok' && (
++                          {tested[conn.id] && (
+                             <span className="inline-flex items-center gap-1.5 text-xs leading-none font-medium text-emerald-700 dark:text-emerald-400">
+                               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                               <span>连接正常</span>
+@@ -891,10 +874,11 @@
+                             <p className="text-xs text-slate-500 dark:text-slate-400">
+                               绑定目标：{connector.bindingTarget}
+                             </p>
++                            {connector.problem && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{connector.problem}</p>}
+                           </div>
+-                          <span className="inline-flex items-center gap-1.5 text-xs leading-none font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
++                          <span className={'inline-flex items-center gap-1.5 text-xs leading-none font-medium shrink-0 '+(connector.state === 'connected' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500')}>
+                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+-                            <span>{connector.enabled ? '已连接' : '已停用'}</span>
++                            <span>{connector.state === 'connected' ? '已连接' : connector.state === 'paused' ? '已停用' : connector.problem ? '连接异常' : '待配置'}</span>
+                           </span>
+                         </div>
+ 
+@@ -1093,19 +1077,21 @@
+                   <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                   <span>历史版本</span>
+                   <span className="text-xs leading-none text-slate-400 dark:text-slate-500 numeric-text">
+-                    {selectedPrompt.history.length}
++                    {history?.length ?? ''}
+                   </span>
+                 </button>
+               </div>
+ 
+               {showHistory ? (
+                 <div className="p-5 space-y-3 max-h-80 overflow-y-auto studio-scroll">
+-                  {selectedPrompt.history.length === 0 ? (
++                  {historyError || history === null ? (
++                    <p role="status" className="text-xs text-slate-500">{historyError || '正在读取历史版本…'}</p>
++                  ) : history.length === 0 ? (
+                     <p className="text-xs text-slate-500 dark:text-slate-400">
+                       当前角色暂无历史修订记录。
+                     </p>
+                   ) : (
+-                    selectedPrompt.history.map((item) => (
++                    history.map((item) => (
+                       <div
+                         key={item.version}
+                         className="p-3.5 rounded-xl border border-slate-200/85 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 space-y-2"
+--- a/src/components/TeamCollaborationStage.tsx
++++ b/src/components/TeamCollaborationStage.tsx
+@@ -1,3 +1,4 @@
++import {isDsh} from '../runtime-mode'
+ import {
+   useCallback,
+   useEffect,
+@@ -129,7 +130,7 @@
+     <div className="rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-700 shadow-md px-2.5 py-1.5 text-[11px] space-y-0.5 whitespace-nowrap">
+       <div className="font-semibold text-slate-900 dark:text-slate-100">{pt.slot}</div>
+       <div className="text-blue-600 dark:text-blue-400 numeric-text">
+-        平均响应：{pt.avgResponseMs}ms
++        数据同步响应：{pt.avgResponseMs}ms
+       </div>
+       <div className="text-emerald-600 dark:text-emerald-400 numeric-text">
+         资源利用率：{pt.utilizationPercent}%
+@@ -150,7 +151,7 @@
+     <div className="rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-700 shadow-md px-2.5 py-1.5 text-[11px] space-y-0.5 whitespace-nowrap">
+       <div className="font-semibold text-slate-900 dark:text-slate-100">{pt.eventNote}</div>
+       <div className="text-emerald-600 dark:text-emerald-400 numeric-text">
+-        内存占用：{pt.memoryMb} MB
++        服务进程内存：{pt.memoryMb} MB
+       </div>
+       <div className="text-slate-600 dark:text-slate-300 numeric-text">
+         上下文：{pt.totalContextK}K · {pt.nodeCount} 个节点
+@@ -1046,7 +1047,7 @@
+       className="flex-1 min-w-0 h-full bg-white dark:bg-slate-950 flex flex-col relative"
+     >
+       {/* Clean Single-Row Header */}
+-      <div className="h-12 px-3.5 sm:px-5 border-b border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
++      <div data-studio-enter="toolbar" className="h-12 px-3.5 sm:px-5 border-b border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+         <div className="flex items-center gap-2.5 min-w-0">
+           <button
+             type="button"
+@@ -1176,7 +1177,7 @@
+               onClick={() => setPerfPopoverOpen((v) => !v)}
+               aria-expanded={perfPopoverOpen}
+               aria-label="打开全局性能与内存监控面板"
+-              title="全局性能与内存占用实时监控"
++              title="全局性能与DSH 服务进程内存"
+               className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs leading-none font-medium border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                 perfPopoverOpen
+                   ? 'bg-blue-50/90 dark:bg-blue-950/60 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
+@@ -1246,7 +1247,7 @@
+                     <div className="col-span-8 min-w-0 space-y-1">
+                       <div className="flex items-baseline justify-between gap-1.5">
+                         <span className="text-[11px] leading-none text-slate-500 dark:text-slate-400">
+-                          平均响应趋势
++                          数据同步响应趋势
+                         </span>
+                         <span className="text-xs leading-none font-semibold text-blue-600 dark:text-blue-400 numeric-text">
+                           {globalPerf.avgResponseMs}ms
+@@ -1318,7 +1319,7 @@
+                         </div>
+                       </div>
+                       <span className="text-[11px] leading-none text-slate-500 dark:text-slate-400 mt-1 whitespace-nowrap">
+-                        总资源利用
++                        活跃成员占比
+                       </span>
+                     </div>
+                   </div>
+@@ -1332,7 +1333,7 @@
+                           aria-hidden="true"
+                         />
+                         <span className="text-xs leading-none font-semibold text-slate-900 dark:text-slate-100">
+-                          内存占用实时监控
++                          DSH 服务进程内存
+                         </span>
+                       </div>
+                       <span className="text-xs leading-none font-semibold text-emerald-700 dark:text-emerald-400 numeric-text shrink-0">
+@@ -1426,7 +1427,7 @@
+           }`}
+         >
+           {/* Safe-Centered Topology Stage Wrapper with bottom HUD clearance */}
+-          <div className="min-w-full min-h-full flex px-5 pt-5 pb-20 sm:px-7 sm:pt-6 sm:pb-20">
++          <div data-studio-enter="map" className="min-w-full min-h-full flex px-5 pt-5 pb-20 sm:px-7 sm:pt-6 sm:pb-20">
+             <div
+               className="relative shrink-0 m-auto"
+               style={{
+@@ -1961,16 +1962,16 @@
+ 
+                       <div className="flex items-center gap-2 text-[11px] leading-none text-slate-600 dark:text-slate-300 numeric-text">
+                         <span className="font-semibold text-slate-900 dark:text-slate-100">
+-                          {edge.resource.memoryMb} MB
++                          {fromMember?.deliveredFilesCount ?? 0} 个交付文件
+                         </span>
+                         <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                           ·
+                         </span>
+-                        <span>{edge.resource.contextTokensK}K 上下文</span>
++                        <span>{fromMember?.pressure ? Math.round(fromMember.pressure.used/1000)+'K 上下文' : '等待上下文'}</span>
+                         <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                           ·
+                         </span>
+-                        <span>{edge.resource.estimatedSeconds}s</span>
++                        <span>{fromMember?.lastTool ?? "交接"}</span>
+                       </div>
+                     </div>
+                   );
+@@ -2029,7 +2030,7 @@
+                         setHoveredNodeId((curr) => (curr === member.id ? null : curr))
+                       }
+                       onContextMenu={(e) => {
+-                        if (!isWorking) return;
++                        if (!isWorking && !member.branchPaused && member.status!=='waiting') return;
+                         e.preventDefault();
+                         e.stopPropagation();
+                         const menuW = 220;
+@@ -2165,7 +2166,7 @@
+                                   />
+                                 </div>
+                                 <span className="text-[11px] leading-none text-slate-500 dark:text-slate-400 numeric-text w-8 text-right shrink-0">
+-                                  {barPct > 0 ? `${barPct}%` : '0%'}
++                                  {member.pressure || !isDsh ? barPct+'%' : '待上报'}
+                                 </span>
+                               </div>
+                             </div>
+@@ -2246,7 +2247,7 @@
+             const ctxMember = membersById.get(contextMenu.memberId);
+             if (
+               !ctxMember ||
+-              (ctxMember.status !== 'running' && ctxMember.status !== 'reviewing')
++              (!ctxMember.branchPaused && !['running','reviewing','waiting'].includes(ctxMember.status))
+             ) {
+               return null;
+             }
+@@ -2290,10 +2291,10 @@
+                   >
+                     <span className="inline-flex items-center gap-1.5">
+                       <RotateCcw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
+-                      <span>强制重置上下文</span>
++                      <span>管理会话上下文</span>
+                     </span>
+                     <span className="text-[11px] leading-none text-slate-400 dark:text-slate-500 numeric-text shrink-0">
+-                      {ctxMember.contextPercent}%→0%
++                      DSH
+                     </span>
+                   </button>
+ 
+@@ -2309,7 +2310,7 @@
+                   >
+                     <span className="inline-flex items-center gap-1.5">
+                       <PauseCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+-                      <span>暂停当前分支</span>
++                      <span>{ctxMember.branchPaused?'恢复分支派发':'暂停后续派发'}</span>
+                     </span>
+                     <span className="text-[11px] leading-none text-slate-400 dark:text-slate-500 numeric-text shrink-0">
+                       {downstreamCount > 0 ? `含下游 ${downstreamCount}` : '当前节点'}
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,3 +1,5 @@
++import { useDshWorkbench } from './useDshWorkbench';
++import { hostManage } from './host';
+ import { useEffect, useMemo, useState } from 'react';
+ import {
+   INITIAL_SETTINGS,
+@@ -72,7 +74,7 @@
+   };
+ }
+ 
+-export default function App() {
++function useExampleWorkbench() {
+   const [darkMode, setDarkMode] = useState(false);
+   const [activePage, setActivePage] = useState<NavPage>('workbench');
+   const [settingsSection, setSettingsSection] = useState<'general' | 'mcp' | 'prompts'>('general');
+@@ -915,6 +917,14 @@
+     [teams],
+   );
+ 
++  return { workspaces, settings, error: '', loaded: true, teams, darkMode, setDarkMode, activePage, setActivePage, settingsSection, setSettingsSection, workspaceAutoAdd, setWorkspaceAutoAdd, mobileSidebarOpen, setMobileSidebarOpen, memberModalOpen, setMemberModalOpen, activeDrawer, setActiveDrawer, workflowEditorOpen, setWorkflowEditorOpen, setPreviewFilePath, newTaskOpen, taskDraft, setTaskDraft, toast, activeTeam, activeMember, setNewTaskOpen, handleSelectTeam, handleSelectMemberNode, handleDeleteTeam, handleCreateTask, openWorkflow: () => setWorkflowEditorOpen(true), handleSaveWorkflow, handleQuickAddAfter, handleConnectDependency, handleDisconnectDependency, handleForceResetMemberContext, handlePauseMemberBranch, handleSendMessage, handleSupplementContinue, handleContinueFinalReview, handleUpdateMemberModel, handleSwitchTeamWorkspace, handleToggleTeamWorktree, handleRetrySourceDelivery, handleStopTeam, handleRetryTeam, handleAddWorkspace, handleRemoveWorkspace, handleDispatchToWorkspace, handleUpdateSettings, previewFile, attentionCount, settingsReady: true };
++}
++
++const useWorkbench = import.meta.env.MODE === 'dsh' ? useDshWorkbench : useExampleWorkbench;
++
++export default function App() {
++  const { workspaces, settings, error, loaded, teams, darkMode, setDarkMode, activePage, setActivePage, settingsSection, setSettingsSection, workspaceAutoAdd, setWorkspaceAutoAdd, mobileSidebarOpen, setMobileSidebarOpen, memberModalOpen, setMemberModalOpen, activeDrawer, setActiveDrawer, workflowEditorOpen, setWorkflowEditorOpen, setPreviewFilePath, newTaskOpen, taskDraft, setTaskDraft, toast, activeTeam, activeMember, setNewTaskOpen, handleSelectTeam, handleSelectMemberNode, handleDeleteTeam, handleCreateTask, openWorkflow, handleSaveWorkflow, handleQuickAddAfter, handleConnectDependency, handleDisconnectDependency, handleForceResetMemberContext, handlePauseMemberBranch, handleSendMessage, handleSupplementContinue, handleContinueFinalReview, handleUpdateMemberModel, handleSwitchTeamWorkspace, handleToggleTeamWorktree, handleRetrySourceDelivery, handleStopTeam, handleRetryTeam, handleAddWorkspace, handleRemoveWorkspace, handleDispatchToWorkspace, handleUpdateSettings, previewFile, attentionCount, settingsReady } = useWorkbench();
++
+   const renderSettingsMenu = (compact = false) => (
+     <SettingsMenuButton
+       activePage={activePage}
+@@ -962,10 +972,30 @@
+ 
+       {/* Active Page Body */}
+       <div className="flex-1 min-h-0 flex relative overflow-hidden">
+-        {activePage === 'workbench' && (
++        {error && (
++          <div role="alert" className="absolute z-50 p-3 bg-amber-50 text-amber-900">
++            {error} <button onClick={hostManage}>打开宿主管理</button>
++          </div>
++        )}
++        {activePage === 'workbench' && !loaded && !activeTeam && !error && (
++          <div role="status" className="m-auto text-xs text-slate-500 dark:text-slate-400">正在读取工作台…</div>
++        )}
++        {activePage === 'workbench' && loaded && !activeTeam && (
++          <section data-studio-enter="empty" className="m-auto text-center space-y-4">
++            <h2>打开一个工作区</h2>
++            <button
++              className="px-5 py-2 rounded-lg bg-blue-600 text-white"
++              onClick={() => setNewTaskOpen(true)}
++            >
++              新建任务
++            </button>{' '}
++            <button onClick={() => setActivePage('workspaces')}>管理工作区</button>
++          </section>
++        )}
++        {activePage === 'workbench' && activeTeam && activeMember && (
+           <>
+             {/* Column 1: Left Project Progress & Runtime Summary Sidebar (Desktop) */}
+-              <div className="hidden lg:block h-full shrink-0">
++              <div data-studio-enter="sidebar" className="hidden lg:block h-full shrink-0">
+                 <ProjectProgressSidebar
+                   teams={teams}
+                   activeTeam={activeTeam}
+@@ -981,7 +1011,7 @@
+                     setWorkspaceAutoAdd(true);
+                     setActivePage('workspaces');
+                   }}
+-                  onOpenWorkflowEditor={() => setWorkflowEditorOpen(true)}
++                  onOpenWorkflowEditor={openWorkflow}
+                   onOpenEventDrawer={() => setActiveDrawer('events')}
+                 />
+               </div>
+@@ -1015,7 +1045,7 @@
+                       }}
+                       onOpenWorkflowEditor={() => {
+                         setMobileSidebarOpen(false);
+-                        setWorkflowEditorOpen(true);
++                        openWorkflow();
+                       }}
+                       onOpenEventDrawer={() => {
+                         setMobileSidebarOpen(false);
+@@ -1047,7 +1077,7 @@
+                 onDisconnectDependency={handleDisconnectDependency}
+                 onForceResetMemberContext={handleForceResetMemberContext}
+                 onPauseMemberBranch={handlePauseMemberBranch}
+-                onOpenWorkflowEditor={() => setWorkflowEditorOpen(true)}
++                onOpenWorkflowEditor={openWorkflow}
+                 onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+                 onNewTask={() => setNewTaskOpen(true)}
+                 onPreviewFile={(path) => setPreviewFilePath(path)}
+@@ -1055,25 +1085,20 @@
+               />
+ 
+               {/* Right-Side Full-Height Frosted Glass Node Detail & Session Drawer */}
+-              <NodeDetailSessionModal
+-                open={memberModalOpen}
+-                team={activeTeam}
+-                member={activeMember}
+-                workspaces={workspaces}
+-                onClose={() => setMemberModalOpen(false)}
+-                onSelectMember={handleSelectMemberNode}
+-                onQuickAddAfter={handleQuickAddAfter}
+-                onConnectDependency={handleConnectDependency}
+-                onDisconnectDependency={handleDisconnectDependency}
+-                onOpenWorkflowEditor={() => setWorkflowEditorOpen(true)}
+-                onPreviewFile={(path) => setPreviewFilePath(path)}
+-                onSendMessage={handleSendMessage}
+-                onSupplementContinue={handleSupplementContinue}
+-                onUpdateMemberModel={handleUpdateMemberModel}
+-                onContinueFinalReview={handleContinueFinalReview}
+-                onSwitchTeamWorkspace={handleSwitchTeamWorkspace}
+-                onToggleTeamWorktree={handleToggleTeamWorktree}
+-              />
++              {memberModalOpen && (
++                <NodeDetailSessionModal
++                  team={activeTeam}
++                  member={activeMember}
++                  onClose={() => setMemberModalOpen(false)}
++                  onSelectMember={handleSelectMemberNode}
++                  onQuickAddAfter={handleQuickAddAfter}
++                  onConnectDependency={handleConnectDependency}
++                  onDisconnectDependency={handleDisconnectDependency}
++                  onOpenWorkflowEditor={openWorkflow}
++                  onPreviewFile={(path) => setPreviewFilePath(path)}
++                  onUpdateMemberModel={handleUpdateMemberModel}
++                />
++              )}
+           </>
+         )}
+ 
+@@ -1099,7 +1124,7 @@
+           />
+         )}
+ 
+-        {activePage === 'settings' && (
++        {activePage === 'settings' && settingsReady && (
+           <SettingsView
+             key={settingsSection}
+             settings={settings}
+@@ -1114,7 +1139,7 @@
+       </div>
+ 
+       {/* Modals */}
+-      {workflowEditorOpen && (
++      {workflowEditorOpen && activeTeam && (
+         <WorkflowEditorModal
+           team={activeTeam}
+           onClose={() => setWorkflowEditorOpen(false)}

@@ -1,0 +1,51 @@
+.sa-session-placeholder {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+  padding: 20px clamp(12px, 4%, 24px);
+  font-family: inherit;
+  color: var(--dsw-fg, inherit);
+}
+.sa-session-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.sa-session-mark {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.sa-session-mark svg { width: 18px; height: 18px; }
+.sa-session-notice > div { display: grid; flex: 1 1 9em; min-width: 0; gap: 2px; overflow-wrap: anywhere; line-height: 1.45; }
+.sa-session-notice strong { font-size: 13px; font-weight: 600; }
+.sa-session-notice span:not(.sa-session-mark) { font-size: 12px; color: var(--dsw-fg-muted, color-mix(in srgb, currentColor 72%, transparent)); }
+.sa-session-notice button {
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 23%, transparent);
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sa-session-notice button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.sa-session-skeleton {
+  display: grid;
+  gap: 9px;
+  width: min(82%, 330px);
+  margin: 24px 0 8px;
+  animation: sa-session-breathe 1.6s ease-in-out infinite alternate;
+}
+.sa-session-skeleton i { height: 7px; border-radius: 5px; background: color-mix(in srgb, currentColor 10%, transparent); }
+.sa-session-skeleton i:nth-child(2) { width: 86%; }
+.sa-session-skeleton i:last-child { width: 56%; }
+.sa-session-placeholder[data-state="loading"] { animation: sa-session-appear 140ms ease-out 90ms backwards; }
+@keyframes sa-session-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sa-session-breathe { from { opacity: .58; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sa-session-placeholder[data-state="loading"], .sa-session-skeleton { animation: none; }
+}

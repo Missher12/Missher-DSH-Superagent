@@ -2,12 +2,12 @@
 
 <h1>DSH Superagent · 项目任务</h1>
 
-<p><img src="../docs/images/cover-v2.png" alt="Superagent · 项目任务（品牌插画）" width="100%"></p>
+<p><img src="../plugin/docs/images/cover-v2.png" alt="Superagent · 项目任务（品牌插画）" width="100%"></p>
 
 <p>派出项目任务，回来查看进度、执行过程与结果。</p>
 
 <p>
-  <a href="https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v1.15.36"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.15.36-4D6BFE?style=flat-square" alt="版本: 1.15.36"></a>
+  <a href="https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.7"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.0.7-4D6BFE?style=flat-square" alt="版本: 2.0.7"></a>
   <a href="https://github.com/Missher12/Missher-DSH-Superagent"><img src="https://img.shields.io/badge/%E6%96%87%E6%A1%A3-%E4%B8%AD%E6%96%87-4D6BFE?style=flat-square" alt="文档: 中文"></a>
   <a href="https://github.com/Missher12/Missher-DSH-Superagent/blob/main/LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF-MIT-6B7280?style=flat-square" alt="许可: MIT"></a>
 </p>
@@ -19,7 +19,8 @@
 ---
 
 <!-- current-source -->
-当前版本：**1.15.36** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Superagent/tree/main) · [Release 与安装包](https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v1.15.36)。
+当前版本：**2.0.7** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Superagent/tree/main) · [Release 与安装包](https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.7)。
+点画布上的成员即可查看 DSH 原生对话、轨迹和上下文。打开较慢时可看到当前成员与加载状态，读取失败时可直接重试。
 <!-- /current-source -->
 
 ## 功能一览
@@ -37,9 +38,9 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v1.15.36) 下载对应版本的 `.tgz` 安装包。
+1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.7) 下载对应版本的 `.tgz` 安装包。
 2. 在 DSH **插件 → 添加插件** 中选择下载的文件，安装并启用；按宿主提示重新加载或正常重启。
-3. 打开侧栏 **Superagent → 任务 → 新建任务**，或在聊天中明确要求派单。
+3. 打开侧栏 **Superagent**，从左上角工作区菜单新建任务，或在聊天中明确要求派单。
 
 <!-- visual-guide -->
 <a id="visual-guide"></a>
@@ -48,13 +49,13 @@
 
 把目标明确的项目任务派出去，仍能看到过程、继续追问并接回结果。
 
-![Superagent：三个关键场景的操作插画](../docs/images/usage-story.png)
+![Superagent：三个关键场景的操作插画](../plugin/docs/images/usage-story.png)
 
 <sub>场景插画：帮助理解用途与操作顺序，不是 DSH 界面截图。</sub>
 
-![Superagent：四步使用流程](../docs/images/workflow-guide.svg)
+![Superagent：四步使用流程](../plugin/docs/images/workflow-guide.svg)
 
-[查看完整流程图](../docs/images/workflow-guide.svg)
+[查看完整流程图](../plugin/docs/images/workflow-guide.svg)
 
 | 步骤 | 怎样操作 | 需要留意 |
 | --- | --- | --- |
@@ -81,7 +82,7 @@
 | 工作台与任务页 | 工作台观察成员活动，任务页保留要求、跟进与结果；必要时打开真实会话。 |
 | 外部 MCP | 本机 stdio 与 Streamable HTTP 按应用授权工作区；连接步骤见项目 MCP 教程。 |
 
-本地派单需要 DSH 保持运行并有可用模型，不强制配置 GitHub、飞书或额外 CLI。外部接入请看 [MCP 接入教程](../docs/mcp.md)，不要将示例任务文字当作 MCP 请求参数。
+本地派单需要 DSH 保持运行并有可用模型，不强制配置 GitHub、飞书或额外 CLI。外部接入请看 [MCP 接入教程](../plugin/docs/mcp.md)，不要将示例任务文字当作 MCP 请求参数。
 <!-- /visual-guide -->
 
 ## 使用前了解
@@ -139,6 +140,6 @@
 
 ## 详细文档
 
-[项目原说明](../README.md) · [本地模式与扩展](../docs/local-mode.md) · [MCP 接入教程](../docs/mcp.md) · [许可证](../LICENSE)
+[2.0 工作台与安装](../plugin/docs/studio.md) · [源码构建](../README.md) · [本地模式与扩展](../plugin/docs/local-mode.md) · [MCP 接入教程](../plugin/docs/mcp.md) · [许可证](../LICENSE)
 
 原有功能细节、配置、截图与验证记录保留在上述文档中，历史结论按其注明的版本理解。

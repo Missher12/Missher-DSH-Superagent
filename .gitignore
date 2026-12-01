@@ -1,9 +1,10 @@
 node_modules/
-lib/
-.artifacts/
-.env
-coverage/
-
+build/
 dist/
-*.tgz
-.local-artifacts/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+/delivery/

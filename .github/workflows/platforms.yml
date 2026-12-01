@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'package.json', 'pnpm-lock.yaml', '.github/workflows/platforms.yml']
+    paths: ['src/**', 'public/**', 'plugin/**', 'package.json', 'bun.lock', 'index.html', 'tsconfig.json', 'vite.config.ts', '.github/workflows/platforms.yml']
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,12 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: '11.7.0'
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm typecheck
-      - run: pnpm exec vitest run tests/git-workspaces.spec.ts tests/team-git-runtime.spec.ts tests/worker-launchers.spec.ts tests/native-paths.spec.ts tests/team-panel.spec.tsx tests/delivery.spec.ts --maxWorkers=2
-      - run: pnpm build
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile
+      - run: pnpm --dir plugin install --frozen-lockfile --ignore-scripts
+      - run: pnpm --dir plugin typecheck
+      - run: pnpm --dir plugin exec vitest run tests/client-registration.spec.ts tests/navigation.spec.ts tests/git-workspaces.spec.ts tests/team-git-runtime.spec.ts tests/worker-launchers.spec.ts tests/native-paths.spec.ts tests/team-panel.spec.tsx tests/delivery.spec.ts --maxWorkers=2
+      - run: pnpm --dir plugin typecheck:studio
+      - run: pnpm --dir plugin build

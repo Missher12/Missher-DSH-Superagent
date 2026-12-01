@@ -1,0 +1,33 @@
+/* The DSH sidebar reduces the plugin viewport on desktop. Keep Gemini's
+   workspace switcher at its original size while the tool row still fits. */
+@media (min-width: 56rem) and (max-width: 63.999rem) {
+  .hidden.lg\:block:has(> aside[aria-label="项目进度与运行摘要"]) { display: block; }
+  [aria-label="打开项目侧栏"], .lg\:hidden:has([aria-label="关闭侧栏遮罩"]) { display: none; }
+}
+/* Size toolbar labels against the canvas, not the outer DSH window. */
+[aria-label="团队协作节点式拓扑网络"] { container: gemini-canvas / inline-size; }
+@container gemini-canvas (max-width: 53rem) {
+  [aria-label="团队协作节点式拓扑网络"] > div:first-child button > span.hidden { display: none; }
+}
+
+/* The disclosure occupies the row. The close button remains a separate focus target. */
+.sa-disclosure-toggle::after { content: ""; position: absolute; inset: 0; }
+.sa-disclosure-toggle:focus-visible { outline: none; }
+.sa-disclosure-toggle:focus-visible::after { outline: 2px solid #3b82f6; outline-offset: -2px; border-radius: .875rem; }
+/* Entrance follows the reading order. Animate the map wrapper independently of the live pan/zoom transform. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-studio-enter] {
+    animation: studio-arrive 260ms cubic-bezier(.2,.78,.22,1) backwards;
+  }
+  [data-studio-enter="sidebar"] { --enter-x: -8px; }
+  [data-studio-enter="toolbar"] { --enter-y: -5px; animation-delay: 30ms; }
+  [data-studio-enter="map"] {
+    --enter-y: 12px; --enter-scale: .986;
+    animation-duration: 390ms; animation-delay: 65ms;
+  }
+  [data-studio-enter="empty"] { --enter-y: 6px; }
+}
+@keyframes studio-arrive {
+  from { opacity: 0; transform: translate(var(--enter-x, 0px), var(--enter-y, 0px)) scale(var(--enter-scale, 1)); }
+  to { opacity: 1; transform: none; }
+}
