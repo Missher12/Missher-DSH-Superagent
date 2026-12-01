@@ -53,9 +53,9 @@
 
 <sub>场景插画：帮助理解用途与操作顺序，不是 DSH 界面截图。</sub>
 
-![Superagent：四步使用流程](../plugin/docs/images/workflow-guide.svg)
+![团队任务流程，从确认开工、成员执行到独立审查、返工和最终交付](../plugin/docs/images/team-workflow-2.0.png)
 
-[查看完整流程图](../plugin/docs/images/workflow-guide.svg)
+[查看高清流程图](../plugin/docs/images/team-workflow-2.0.png) · [打开矢量图](../plugin/docs/images/team-workflow-2.0.svg)
 
 | 步骤 | 怎样操作 | 需要留意 |
 | --- | --- | --- |
