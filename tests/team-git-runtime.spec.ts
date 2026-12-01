@@ -148,6 +148,9 @@ it('restores a Git source team in place and revokes its isolated workers when or
   const original = host.runtime.teams!.get(host.runtime.teams!.list()[0]!.id)
   expect(original.git?.repository).toBe(realpathSync.native(repo.path))
   expect(host.runtime.teams!.allowedWorker(original.commander!.ticketId!)).toBe(true)
+  const declared = [...host.tools.get(original.commander!.sessionId!)!.keys()]
+  expect(declared).toContain('orchestrator_report')
+  expect(declared).not.toContain('orchestrator_ack')
   const stateDir = host.directory
   await host.runtime.stop(); host = await startRuntime(undefined, { mode: 'local', stateDir }); source(); await settle()
   const restored = host.runtime.teams!.get(original.id)

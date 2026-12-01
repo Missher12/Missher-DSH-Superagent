@@ -984,9 +984,12 @@ it('helps a worker correct a shortened check command without accepting it or reu
   await nativeShellResult(task.sessionId, 'quoted-check', { exitCode: 0 })
   const report = (command: string) => host!.runTool(task.sessionId, 'orchestrator_report', { state: 'ready', summary: '检查通过',
     delivery: { checks: [{ command, outcome: 'passed' }] } })
-  await expect(report('node --test normalize.test.mjs')).rejects.toThrow(JSON.stringify({ command, state: 'done', exitCode: 0 }))
+  await expect(report('node --test normalize.test.mjs')).rejects.toThrow('quoted-check')
   expect(host.runtime.store.tickets.get(task.ticketId)!.ended).toBeUndefined()
-  await report(command)
+  const page = await host.runTool(task.sessionId, 'orchestrator_read', { resource: 'checks' })
+  expect(page).toMatchObject({ items: [{ toolCallId: 'quoted-check', state: 'done' }] })
+  await host.runTool(task.sessionId, 'orchestrator_report', { state: 'ready', summary: '已核对真实执行',
+    delivery: { checks: [{ toolCallId: 'quoted-check', outcome: 'passed' }] } })
   expect(await host.api('GET', `tickets/${task.ticketId}`)).toMatchObject({ body: {
     deliveryReport: { checks: [{ command, toolCallId: 'quoted-check', outcome: 'passed' }], unverified: [] },
   } })
@@ -1063,6 +1066,8 @@ it('uses the latest command result even when call IDs sort differently and activ
     host.ctx.emit('session/event', agent.session, { type: 'tool/result', seq: index + 1, time: Date.now(),
       data: { message: { toolCallId: callId, isError: failed } } } as never)
   }
+  await expect(host.runTool(task.sessionId, 'orchestrator_report', { state: 'ready', summary: '引用已过期',
+    delivery: { checks: [{ toolCallId: 'z-passed', outcome: 'passed' }] } })).rejects.toThrow('已有更新执行')
   for (let index = 0; index < 40; index++) host.ctx.emit('session/event', agent.session, { type: 'tool/call', seq: index + 5,
     time: Date.now(), data: { callId: `read-${index}`, name: 'read', arguments: '{}' } } as never)
   await expect(host.runTool(task.sessionId, 'orchestrator_report', { state: 'ready', summary: '不应通过',

@@ -359,15 +359,20 @@ export class Sessions {
     }
   }
   /** Match the latest real call within this assignment; UI truncation and binding reloads cannot erase its evidence. */
-  commandEvidence(sessionId: string, command: string, since: string) {
+  commandProofs(sessionId: string, since: string) {
     const prefix = this.commandKey(sessionId)
-    if (!prefix) return undefined
-    const proofs = this.host.store.keys(prefix).flatMap(name => this.host.store.get<SessionCommandProof>(name) ?? [])
+    if (!prefix) return []
+    return this.host.store.keys(prefix).flatMap(name => this.host.store.get<SessionCommandProof>(name) ?? [])
       .filter(proof => proof.at >= since).sort((a, b) => a.sequence - b.sequence || a.at.localeCompare(b.at))
-    const match = proofs.findLast(proof => proof.command === command.trim())
-    const completed = proofs.filter(proof => ['done', 'error'].includes(proof.state) && proof.command.length <= 6000).slice(-3)
-    if (!match && completed.length) throw new Error('检查结果需要对应本轮真实执行结束的完整命令。请原样复制 command（包括引号、cd 和重定向）后重报；不要把已执行的检查改成未验证。最近已结束的命令：'
-      + JSON.stringify(completed.map(({ command, state, exitCode }) => ({ command, state, exitCode }))))
+  }
+  commandEvidence(sessionId: string, command: string | undefined, since: string, toolCallId?: string) {
+    const proofs = this.commandProofs(sessionId, since)
+    const wanted = toolCallId ? proofs.find(proof => proof.id === toolCallId)?.command : command?.trim()
+    const match = proofs.findLast(proof => proof.command === wanted)
+    if (toolCallId && (!match || match.id !== toolCallId)) throw new Error('检查引用无效或已有更新执行。请用 orchestrator_read 读取 checks 并引用当前任务最新的 toolCallId。')
+    const completed = proofs.filter(proof => ['done', 'error'].includes(proof.state) && proof.command.length > 0).slice(-3)
+    if (!match && completed.length) throw new Error('检查结果需要对应本轮真实执行结束的完整命令。请引用最新的 toolCallId，或原样提交完整命令。最近已结束的检查：'
+      + JSON.stringify(completed.map(({ id, command, state, exitCode }) => ({ toolCallId: id, commandPreview: command.slice(0, 240), state, exitCode }))))
     return match
   }
   /** Returns the prompt version a Session runs under (the one bound on its latest model request, or the current version). */

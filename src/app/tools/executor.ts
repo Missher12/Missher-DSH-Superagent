@@ -1,6 +1,7 @@
 /** Executor Session tools for reading ticket context, acknowledging requests, managing threads, handing back out-of-scope triggers, and reporting status. */
 import { z } from 'zod'
 import { liveTicket, type EngineForExecutor, type Ticket } from '../../core/index.ts'
+import { workerSessionId } from '../../executor/dsh.ts'
 import { IM_WORDS } from '../../infra/text.ts'
 import { readPullChanges } from '../../sources/github-read.ts'
 import { githubPullTarget, claimPull, findTicketPull, readPull } from '../../sources/github-pull.ts'
@@ -21,6 +22,7 @@ export interface ExecutorToolsHost {
   /** GitHub Source context whose pull-request rules govern claiming a reported PR. */
   readonly github: SourceContext
   sendReplies(): Promise<void>
+  commandProofs?: Sessions['commandProofs']
   recordDelivery?(ticket: Ticket, input: DeliveryInput, state: string): void
   readonly teams?: Pick<LocalTeams, 'contextFor' | 'recordReview' | 'revisePlan' | 'sourceTicket' | 'recordWait' | 'recordPullChanges'>
 }
@@ -39,8 +41,15 @@ export function executorTools(host: ExecutorToolsHost, ticket: Ticket): Tool[] {
         : host.teams!.revisePlan(ticketId, { planVersion: args.planVersion, changes: args.changes, add: args.add, remove: args.remove, interfaceChecks: args.interfaceChecks })),
     })] : [],
     readTool('Read one page of a resource of this ticket that the resource parameter lists. Follow next_offset, and next_resource where a page names one.',
-      true, (resource, offset, limit, signal) => readResource(host.resources, resource, offset, limit, ticketId, signal)),
-    tool({
+      true, async (resource, offset, limit, signal) => {
+        if (resource !== 'checks' || !host.commandProofs) return readResource(host.resources, resource, offset, limit, ticketId, signal)
+        const since = host.store.tickets.get(ticketId)?.assignments.at(-1)?.startedAt
+        const rows = since ? host.commandProofs(workerSessionId(ticketId), since).reverse() : []
+        const end = offset + Math.min(limit ?? 10, 50)
+        return toolValue({ items: rows.slice(offset, end).map(({ id, command, state, exitCode }) =>
+          ({ toolCallId: id, commandPreview: command.slice(0, 240), state, exitCode })), next_offset: end < rows.length ? end : null })
+      }, host.commandProofs ? ', checks (this assignment’s shell call references, newest first)' : ''),
+    ...host.teams?.sourceTicket(ticketId) ? [] : [tool({
       name: 'orchestrator_ack',
       description: 'Acknowledge one original human request before substantial work, as the replies section says; it posts as a reply to that message.',
       schema: z.object({
@@ -53,7 +62,7 @@ export function executorTools(host: ExecutorToolsHost, ticket: Ticket): Tool[] {
         if (reply.status !== 'sent') await host.sendReplies()
         return { trigger_id: args.trigger_id, acknowledgement: host.store.replyStatus(reply.id)!, reused: reply.reused }
       },
-    }),
+    })],
     tool({
       name: 'orchestrator_thread_unrelated',
       description: 'Stop following an attached thread that is not about this ticket, as the work section says; its own threads cannot be dropped.',
@@ -99,7 +108,7 @@ export function executorTools(host: ExecutorToolsHost, ticket: Ticket): Tool[] {
         question_for_trigger_id: z.string().optional().describe('With human_action: the human message that raised the question, which is asked where that person wrote.'),
         pr_number: z.number().int().positive().nullish().describe('The ticket GitHub PR, only when GitHub is connected. Omit for local tasks.'),
         reply_to_trigger_id: z.string().optional().describe('The explicit human question this report answers; never for ordinary progress.'),
-        ...(host.recordDelivery ? { delivery: DeliverySchema.optional().describe('Local workspace delivery: real files, exact shell commands actually executed this assignment, their reported outcomes, and unverified items. Commands are matched to actual calls. Omit unavailable evidence rather than inventing it.') } : {}),
+        ...(host.recordDelivery ? { delivery: DeliverySchema.optional().describe('Local workspace delivery: real files and checks. Reference the latest finished call by toolCallId (read checks) or exact command. Include outcomes and unverified items. Omit unavailable evidence rather than inventing it.') } : {}),
         ...(host.teams ? { team_review: TeamReviewSchema.optional().describe('Version-bound review for a managed team. Read orchestrator_team first. In phase=planning, report ready with summary only; OMIT team_review. pass/blocked require targets: []; revise requires affected member IDs. A revise decision returns to the planner; it does not complete the team. If validation rejects the report, correct only its fields and resubmit without repeating completed commands or changes.') } : {}),
       }).strict(),
       execute: async (args, signal) => {

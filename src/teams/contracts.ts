@@ -70,15 +70,19 @@ export type MemberState = 'planned' | 'queued' | 'working' | 'waiting' | 'attent
 
 export const DeliverySchema = z.object({
   files: z.array(z.object({ path: z.string().trim().min(1).max(4096), summary: z.string().trim().max(400).default('') }).strict()).max(30).default([]),
-  checks: z.array(z.object({ command: z.string().trim().min(1).max(6000), outcome: z.enum(['passed', 'failed', 'not-run']),
-    details: z.string().trim().max(2000).default('') }).strict()).max(20).default([]),
+  checks: z.array(z.union([
+    z.object({ command: z.string().trim().min(1).max(6000), outcome: z.enum(['passed', 'failed', 'not-run']),
+      details: z.string().trim().max(2000).default('') }).strict(),
+    z.object({ toolCallId: z.string().min(1).max(512), outcome: z.enum(['passed', 'failed']),
+      details: z.string().trim().max(2000).default('') }).strict(),
+  ])).max(20).default([]),
   unverified: z.array(z.string().trim().min(1).max(1200)).max(20).default([]),
 }).strict()
 export type DeliveryInput = z.infer<typeof DeliverySchema>
 export interface DeliveryRecord extends Omit<DeliveryInput, 'files' | 'checks'> {
   ticketId: string; assignmentId: string; sessionId: string; at: string
   files: { path: string; summary: string; exists: boolean; size?: number }[]
-  checks: (DeliveryInput['checks'][number] & { toolCallId?: string; exitCode?: number })[]
+  checks: { command: string; outcome: 'passed' | 'failed' | 'not-run'; details: string; toolCallId?: string; exitCode?: number }[]
 }
 export interface TeamRecord {
   githubChanges?: import('../sources/github-read.ts').PullChanges

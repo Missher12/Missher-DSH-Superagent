@@ -38,7 +38,7 @@ const workPlan = ({ name: _, ...plan }: TeamMember) => JSON.stringify(plan)
 const reviewData = ({ handled: _, ...review }: TeamReviewRecord) => review
 const PLAN_DISPATCH = '返工尚未派发。revise_plan 只保存分工，不能代替派发；请用当前 token 提交 orchestrator_report state=ready、team_review.decision=revise，targets 指定具体成员并引用实际 evidence。'
 const CONTINUATION_LIMIT = '自动续作连续 2 次仍未完成本回合，请查看会话中的原因，补充要求或点击继续后重试。'
-const EVIDENCE = '\n交付请使用 orchestrator_report 的 delivery：files 只列真实文件；checks.command 必须与本轮实际执行的 bash/pwsh 命令完全一致，未运行的检查放入 unverified，不得虚构通过、费用或进度。'
+const EVIDENCE = '\n交付请使用 orchestrator_report 的 delivery：files 只列真实文件；用 orchestrator_read 读取 checks 后引用本轮最新已结束的 toolCallId，或提交完全一致的 checks.command，未运行的检查放入 unverified，不得虚构通过、费用或进度。'
   + '\n运行 Node.js 项目时，若 node 不在 PATH，先调用宿主 load_workspace_dependencies 获取真实 node 绝对路径；按返回路径运行检查，不要把桌面宿主程序当作 node，也不要因此安装新运行时。用户要求实跑而尚未实跑时，不能把代码阅读报告为测试通过。'
 
 /** Persists explicit team plans and advances their real local tasks across delivery dependencies and restarts. */
@@ -632,7 +632,7 @@ export class LocalTeams {
     const destination = target.number ? `沿用已有 PR #${target.number}。`
       : target.branch ? `本单发布分支为 ${target.branch}。规划时将这个完整名称交给实施。创建前查询此 head 的 PR，已存在就沿用。` : '先从来源主工单核对分支。'
     return `
-GitHub 交付：只在原单已授权时发布。${destination} 同一单只交付一个 PR；如果已有不同分支的 PR，报告具体冲突，由总执行处理，不另开 PR。用 orchestrator_read 读取 github/pulls/<实际编号>/checks 查本次 head 的 CI；Checks 返回 403 时该工具自动读取 Actions 与提交状态。对普通 CI 验收，成功的 Actions 工作流是有效证据；其他应用的 Checks 不在可见范围。仅当任务明确要求不可见的特定检查时询问。新建任务分支前先更新远端基线引用，已有本地分支先核对分叉点，保留已有提交。用 github/pulls/<实际编号>/changes 区分 PR 实际变更与基线已有、仅验证的文件，PR 正文也须如实说明。sameTreeAsBase=true 表示交付提交与当前基线的文件树相同，请将 PR 描述和交付摘要写为验证既有行为。原单写的“回复 Issue”由总执行的统一回传完成。所有成员（含策划）只向团队用 orchestrator_report 汇报；不要用 CLI、curl、PowerShell、脚本或其他 HTTP 客户端代发 Issue/PR 评论。正常推送任务分支和创建获准的 PR 照常进行。实跑验收时将规定命令原样单独执行，并原样填入 checks.command；CI 资源证据写入摘要，不把资源名伪装成 shell 命令。`
+GitHub 交付：只在原单已授权时发布。${destination} 同一单只交付一个 PR；如果已有不同分支的 PR，报告具体冲突，由总执行处理，不另开 PR。用 orchestrator_read 读取 github/pulls/<实际编号>/checks 查本次 head 的 CI；Checks 返回 403 时该工具自动读取 Actions 与提交状态。对普通 CI 验收，成功的 Actions 工作流是有效证据；其他应用的 Checks 不在可见范围。仅当任务明确要求不可见的特定检查时询问。新建任务分支前先更新远端基线引用，已有本地分支先核对分叉点，保留已有提交。用 github/pulls/<实际编号>/changes 区分 PR 实际变更与基线已有、仅验证的文件，PR 正文也须如实说明。sameTreeAsBase=true 表示交付提交与当前基线的文件树相同，请将 PR 描述和交付摘要写为验证既有行为。原单写的“回复 Issue”由总执行的统一回传完成。所有成员（含策划）只向团队用 orchestrator_report 汇报；不要用 CLI、curl、PowerShell、脚本或其他 HTTP 客户端代发 Issue/PR 评论。正常推送任务分支和创建获准的 PR 照常进行。实跑验收时将规定命令原样单独执行，并引用该次 toolCallId 或原样填入 checks.command；CI 资源证据写入摘要，不把资源名伪装成 shell 命令。`
   }
   /** Read the current review token. A later input, dependency result or round invalidates it. */
   contextFor(ticketId: string) {
@@ -810,7 +810,7 @@ GitHub 交付：只在原单已授权时发布。${destination} 同一单只交�
   private workflowInstructions(team: TeamRecord): string {
     if (!team.workflow) return ''
     const root = this.ticket(team.sourceTicketId)
-    const acceptance = team.request.interfaceChecks?.length ? `\n接口验收约定：${JSON.stringify(team.request.interfaceChecks)}。独立审核与策划最终复核都须在各自当前集成工作区实际运行每条 command；delivery.checks 的 command 必须完全相同、outcome=passed 并能关联本轮真实命令。接口不兼容应正式返工，不得删改约定或以单成员单元测试替代。` : '\n跨成员实现存在调用关系时，策划请在首次规划用 revise_plan.interfaceChecks=[{id,name,command}] 确定实际集成检查命令（先确认真实运行时路径），由独立审核编写检查覆盖成员间导入、参数、返回结构与异常；命令可以在测试文件实现后运行。'
+    const acceptance = team.request.interfaceChecks?.length ? `\n接口验收约定：${JSON.stringify(team.request.interfaceChecks)}。独立审核与策划最终复核都须在各自当前集成工作区实际运行每条 command；delivery.checks 须引用该次 toolCallId 或完全相同的 command，outcome=passed。接口不兼容应正式返工，不得删改约定或以单成员单元测试替代。` : '\n跨成员实现存在调用关系时，策划请在首次规划用 revise_plan.interfaceChecks=[{id,name,command}] 确定实际集成检查命令（先确认真实运行时路径），由独立审核编写检查覆盖成员间导入、参数、返回结构与异常；命令可以在测试文件实现后运行。'
     return `${acceptance}\n当前第 ${team.workflow.round}/${team.workflow.roundLimit ?? team.request.workflow?.maxRounds ?? 3} 轮。你属于 SuperAgent 层级团队；总指挥负责来源与最终交付，当前协调成员负责项目策划。不要另开原生子代理。编排工具连续报错时报告 blocked 并说明接口错误，不搜索或修改宿主程序、数据库、凭据或插件运行文件。\n使用 orchestrator_team action=get 获取当前计划、轮次 token、交付依据。策划可在规划、返工分派或最终复核阶段用 revise_plan 拆分任务：changes 调整分工，add 新增团队成员，remove 仅移除尚未派发的成员。优先复用用户已安排的成员；按目标补充实施、管理和独立审核，审核必须等待相关实施交付。新增成员继承团队模型、目录与权限，不能开启原生子代理或扩大授权。首次规划完成后只报告 ready，不带 team_review；返工或最终复核阶段改变分工后，必须以 decision=revise 指定相关成员重新执行，不能直接通过旧交付。\n检验或管理成员发现缺陷后，用 orchestrator_report state=ready、team_review.decision=revise、targets=具体实施成员、reason=具体问题回传；若需求理解或拆分有误，可用 targets=["coordinator"] 退回策划重排，并附实际 delivery（失败检查允许作为返工依据）。插件会先交回策划；策划依据问题调整后，用具体实施成员作为 targets 分派下一轮，不需要用户再次拍板。实施缺陷属于返工，不要把它当成缺少用户权限。检验和最终复核通过时用 decision=pass；真正缺权限或信息用 state=blocked、decision=blocked、human_action=具体问题。team_review 必须原样使用最新 token，并引用 evidence 的 ticketId/assignmentId；本轮自己的 delivery 可引用 ownEvidence。没有执行的检查写 unverified。${root ? `\n等待 CI 等外部事件前，先读取实际远端状态；仍在等待时，读取 orchestrator_team 的 source.cursor，用 orchestrator_report state=waiting、wait_for={thread: 原来源或已绑定 PR 的线程, after: source.cursor} 登记后结束回合，不轮询或后台盯守。新外部数据只恢复原成员，不增加权限；已结束的检查应立即处理。\n来源主工单：${root.id}。授权范围：${root.mandate.scope}\n${mandateInstructions(root.mandate)}\n${root.execution?.assignment ?? ''}` : ''}${this.githubInstructions(team)}`
   }
   start(): void {

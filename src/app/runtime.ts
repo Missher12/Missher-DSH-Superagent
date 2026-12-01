@@ -186,8 +186,8 @@ export class Runtime extends Service implements SourceHost {
         get githubProblem() { return setup.githubProblem }, receive: trigger => passes.receive(trigger) }
       this.toolHost = { context: ctx, engine, store, prompts, sessions, settings: this.settings, assessor, resources,
         get teams() { return runtime.teams },
-        ...(machine.mode === 'local' ? { recordDelivery: (ticket: Ticket, input: import('../teams/contracts.ts').DeliveryInput, state: string) =>
-          recordDelivery(store, ticket, input, (session, command, since) => sessions.commandEvidence(session, command, since), state) } : {}),
+        ...(machine.mode === 'local' ? { commandProofs: (session: string, since: string) => sessions.commandProofs(session, since), recordDelivery: (ticket: Ticket, input: import('../teams/contracts.ts').DeliveryInput, state: string) =>
+          recordDelivery(store, ticket, input, (session, command, since, id) => sessions.commandEvidence(session, command, since, id), state) } : {}),
         get github() { return runtime.context({ kind: 'github', health: ['github'] }) },
         requestPass: () => { passes.request() }, sendReplies: () => outbox.sent(),
         quietly: run => { this.quiet++; try { return run() } finally { this.quiet-- } } }
