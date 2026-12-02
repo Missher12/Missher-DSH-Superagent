@@ -114,3 +114,18 @@ it('answers a prompt save that lost a race with 409, and a settings body over 12
     body: { error: `Request exceeds ${128 * 1024} bytes` } })
   expect(saves).toEqual([])
 })
+
+it('merges simultaneous preference changes and rejects invalid patches without losing stored choices', async () => {
+  const rows = new Map()
+  const call = serve({ store: { get: (key: string) => rows.get(key), set: (key: string, value: unknown) => rows.set(key, value) } })
+  const path = 'studio/preferences'
+  const saves = await Promise.all([call('PATCH', path, { autoRetryTransient: false }), call('PATCH', path, { maxReworkRounds: 7 })])
+  expect(saves.map(result => result.status)).toEqual([200, 200])
+  const saved = (await call('GET', path)).body
+  expect(saved).toMatchObject({ maxReworkRounds: 7, autoRetryTransient: false, blockNativeSubagents: true })
+  for (const invalid of [{ blockNativeSubagents: false }, { maxReworkRounds: 9 }, { unknown: true }]) {
+    expect((await call('PATCH', path, invalid)).status).toBe(400)
+  }
+  expect((await call('GET', path)).body).toEqual(saved)
+  expect((await call('PUT', path, { ...saved, maxReworkRounds: 2 })).status).toBe(200)
+})

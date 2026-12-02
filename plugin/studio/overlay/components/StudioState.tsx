@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TeamProject, WorkspaceItem } from '../types/superagent'
-import { request, settingsSnapshot, defaults } from '../host'
+import { MODEL_OPTIONS } from '../data/seedData'
+import { request } from '../host'
+import { settingsSnapshot, defaults } from '../settings'
+
+import type { SessionModelSelection } from '../member-model'
 
 type Pressure = { used: number; limit: number; percent: number }
 export function useStudio() {
@@ -10,6 +14,7 @@ export function useStudio() {
   const [error, setError] = useState(''),
     [loaded, setLoaded] = useState(false)
   const [pressures, setPressures] = useState<Record<string, Pressure>>({})
+  const [models, setModels] = useState<Record<string, SessionModelSelection>>()
   const versions = useRef<Record<string, string>>({}),
     rows = useRef(new Map<string, TeamProject>())
   const epoch = useRef(0)
@@ -43,6 +48,9 @@ export function useStudio() {
       settingsSnapshot(),
       request<WorkspaceItem[]>('studio/workspaces'),
     ])
+    MODEL_OPTIONS.splice(1, Infinity, ...next.catalog.groups.flatMap(group =>
+      group.models.map(model => ({ id: JSON.stringify([group.id, model.id]), label: group.id + ' / ' + model.name })),
+    ))
     setConfig(next)
     setSpaces(list)
   }, [])
@@ -66,8 +74,10 @@ export function useStudio() {
     }
     void tick()
     const receive = (e: MessageEvent) => {
-      if (e.origin === location.origin && e.source === parent && e.data?.type === 'sa.pressures')
+      if (e.origin === location.origin && e.source === parent && e.data?.type === 'sa.pressures') {
         setPressures(e.data.pressures)
+        setModels(e.data.models)
+      }
     }
     window.addEventListener('message', receive)
     return () => {
@@ -86,5 +96,6 @@ export function useStudio() {
     error,
     loaded,
     pressures,
+    models,
   }
 }

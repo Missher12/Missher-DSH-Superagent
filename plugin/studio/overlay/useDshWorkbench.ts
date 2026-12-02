@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TEAM_PRESETS } from './data/seedData'
 import { useStudio } from './components/StudioState'
-import { buildRequest, modelValue, memberPlan, request, saveSettings, hostManage } from './host'
+import { buildRequest, modelValue, memberPlan, request, hostManage } from './host'
+import { memberDisplayModel } from './member-model'
+import { saveSettings } from './settings'
 import type {
   AppSettings,
   ModelConfig,
@@ -11,17 +13,6 @@ import type {
   TeamProject,
   WorkspaceItem,
 } from './types/superagent'
-
-
-
-
-
-
-
-
-
-
-
 
 import {
   connectMemberDependency,
@@ -68,6 +59,7 @@ export function useDshWorkbench() {
     error,
     loaded,
     pressures,
+    models,
   } = useStudio()
   const teams = useMemo(
     () =>
@@ -75,10 +67,12 @@ export function useDshWorkbench() {
         ...t,
         members: t.members.map((m) => {
           const pressure = m.sessionId ? pressures[m.sessionId] : undefined
-          return { ...m, pressure, contextPercent: pressure?.percent ?? 0 }
+          const selection = m.sessionId ? models?.[m.sessionId] : undefined
+          const displayModel = memberDisplayModel(m, selection, config?.catalog.groups)
+          return { ...m, displayModel, pressure, contextPercent: pressure?.percent ?? 0 }
         }),
       })),
-    [rawTeams, pressures],
+    [rawTeams, pressures, models, config],
   )
   const [darkMode, setDarkMode] = useState(
     () =>
@@ -166,7 +160,8 @@ export function useDshWorkbench() {
         const result = await request<{ id?: string; ticketId?: string }>(
           draft.kind === 'team' ? 'local/teams/prepare' : 'local/tasks',
           'POST',
-          buildRequest(draft, workspaces, createKey.current.id),
+          buildRequest(draft, workspaces, createKey.current.id, settings.defaultModel,
+            config?.s.blocks.executor.value.model ?? config?.catalog.default),
         )
         const id = result.id ?? result.ticketId
         if (!id) throw new Error('DSH 未返回任务编号')

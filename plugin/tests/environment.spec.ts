@@ -8,6 +8,7 @@ import { SENSITIVE_ENV_PATTERN, type SubprocessRuntime } from '@deepseek-ai/dsh-
 import { GIT_LOCATION, agentVariables, credentialHelper, runAsWorker, verifyDirectory, withoutDirectory, workerBin, workerGitConfig, writeEnvironment }
   from '../src/infra/environment.ts'
 import { CliError } from '../src/infra/commands.ts'
+import { workerProbe } from '../src/deployment.ts'
 import { testDeployment } from './fixtures/deployment.ts'
 import { gitEnv } from './fixtures/git.ts'
 
@@ -119,9 +120,9 @@ it('removes every spelling of a directory from PATH and keeps the other entries'
 })
 
 /** Minimal SubprocessRuntime backed by child_process.spawn with an isolated global git config. */
-const subprocess = (config: string): SubprocessRuntime => ({
-  spawn: ({ argv, cwd }: { argv: readonly string[]; cwd: string }) => {
-    const child = spawn(argv[0]!, argv.slice(1), { cwd, env: gitEnv({ GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' }) })
+const subprocess = (config: string, inherited: Record<string, string | undefined> = {}): SubprocessRuntime => ({
+  spawn: ({ argv, cwd, env }: { argv: readonly string[]; cwd: string; env?: Record<string, string> }) => {
+    const child = spawn(argv[0]!, argv.slice(1), { cwd, env: { ...gitEnv({ GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' }), ...inherited, ...env } })
     const output = { stdout: '', stderr: '' }
     child.stdout.on('data', chunk => { output.stdout += String(chunk) })
     child.stderr.on('data', chunk => { output.stderr += String(chunk) })
@@ -136,6 +137,16 @@ describe('ticket directory check', () => {
   const git = (...args: string[]) => exec('git', args, { cwd: dir, env: env() })
   const check = (directory: string) => verifyDirectory(join(dir, directory), subprocess(join(dir, 'global')), signal)
   beforeEach(() => { writeFileSync(join(dir, 'global'), '[credential]\n\thelper = global-helper\n') })
+  it('recovers only read-only origin probes when a host scrub leaves orphaned Git config entries', async () => {
+    await git('init', '-q', 'repo')
+    await git('-C', 'repo', 'remote', 'add', 'origin', 'https://github.com/example/project.git')
+    const runner = subprocess(join(dir, 'global'), { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: undefined, GIT_CONFIG_VALUE_0: '8' })
+    const probe = workerProbe(runner, dir, dir, signal)
+    for (const flags of [[], ['--push']]) {
+      expect((await probe(['git', '-C', 'repo', 'remote', 'get-url', ...flags, 'origin'])).trim()).toBe('https://github.com/example/project.git')
+    }
+    await expect(probe(['git', '-C', 'repo', 'status'])).rejects.toThrow('missing config key')
+  })
   it('passes a directory whose repository adds no credentials, and one outside any repository', async () => {
     await git('init', '-q', 'repo')
     await expect(check('repo')).resolves.toBeUndefined()

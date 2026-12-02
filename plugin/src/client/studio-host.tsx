@@ -26,10 +26,11 @@ export function StudioHost({
       const pressures = Object.fromEntries(
         watched.map((id) => [id, occupancy(snapshot?.[id]?.values.contextPressure)]),
       )
-      const json = JSON.stringify(pressures)
+      const models = Object.fromEntries(watched.map(id => [id, snapshot?.[id]?.values.modelSelection]))
+      const json = JSON.stringify([pressures, models])
       if (json !== last) {
         last = json
-        frame.current?.contentWindow?.postMessage({ type: 'sa.pressures', pressures }, location.origin)
+        frame.current?.contentWindow?.postMessage({ type: 'sa.pressures', pressures, models }, location.origin)
       }
     }
     const refresh = () => {

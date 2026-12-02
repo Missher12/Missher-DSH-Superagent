@@ -145,6 +145,7 @@ export class Setup {
     } catch (error) {
       const message = error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error)
       const detail = message === 'Repository mismatch' ? 'origin 指向的项目与监听仓库不一致。'
+        : /missing config key GIT_CONFIG_KEY_|unable to parse command-line config/i.test(message) ? '工作进程继承的 Git 命令行配置不完整。'
         : /not permitted|permission denied/i.test(message) ? 'DSH 工作进程无权读取这个工作区。'
         : /not a git repository/i.test(message) ? 'DSH 工作进程未在配置目录找到 Git 仓库。'
         : /no such remote/i.test(message) ? '此工作区缺少 origin 远端。'

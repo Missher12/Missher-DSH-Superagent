@@ -154,15 +154,16 @@
                                  model: {
 --- a/src/components/SettingsView.tsx
 +++ b/src/components/SettingsView.tsx
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,7 @@
 -import { useState, type ReactNode } from 'react';
 +import {isDsh} from '../runtime-mode'
-+import { request, hostManage, promptHistory } from '../host'
++import { request, hostManage } from '../host'
++import { promptHistory } from '../settings'
 +import { useEffect, useState, type ReactNode } from 'react';
  import {
    ArrowUpRight,
    BarChart3,
-@@ -77,6 +79,7 @@
+@@ -77,6 +80,7 @@
        type="button"
        role="switch"
        aria-checked={checked}
@@ -170,7 +171,7 @@
        aria-label={ariaLabel}
        onClick={() => onChange(!checked)}
        className={`group relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-@@ -224,27 +227,35 @@
+@@ -224,27 +228,35 @@
  
    const selectedPrompt =
      settings.prompts.find((p) => p.id === selectedPromptId) ?? settings.prompts[0];
@@ -224,7 +225,7 @@
    const handleToggleWorkspaceAuth = (connId: string, wsId: string) => {
      const nextConns = settings.mcpConnections.map((c) => {
        if (c.id !== connId) return c;
-@@ -259,47 +270,10 @@
+@@ -259,47 +271,10 @@
      onUpdateSettings({ ...settings, mcpConnections: nextConns });
    };
  
@@ -275,7 +276,7 @@
      const nextVersionNum =
        Number(selectedPrompt.version.replace(/^v/, '').split('.')[1] ?? 0) + 1;
      const nextVersion = `v1.${nextVersionNum}.0`;
-@@ -329,6 +303,11 @@
+@@ -329,6 +304,11 @@
        { ...settings, prompts: nextPrompts },
        `已保存「${selectedPrompt.roleName}」提示词（${nextVersion}）。`,
      );
@@ -287,7 +288,7 @@
    };
  
    const handleResetPrompt = () => {
-@@ -347,6 +326,12 @@
+@@ -347,6 +327,12 @@
    return (
      <main className="flex-1 studio-page-scroll studio-scroll studio-canvas-bg">
        <div className="max-w-[1000px] mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
@@ -300,7 +301,28 @@
          {/* Frosted Page Header + Primary Section Switch + Compact Module Links */}
          <header className={`${GLASS_CARD_CLASS} px-5 py-4 space-y-3.5`}>
            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-@@ -672,10 +657,8 @@
+@@ -496,10 +482,11 @@
+                   <div
+                     role="radiogroup"
+                     aria-label="默认思考强度"
++                    title={isDsh ? `DSH 当前强度：${settings.hostEffort ?? "使用模型默认值"}` : undefined}
+                     className="inline-flex items-center p-1 rounded-xl bg-slate-100/90 dark:bg-slate-950/80 border border-slate-200/85 dark:border-slate-800"
+                   >
+                     {EFFORT_OPTIONS.map((opt) => {
+-                      const active = settings.defaultModel.effort === opt.id;
++                      const active = (isDsh ? settings.hostEffort : settings.defaultModel.effort) === opt.id;
+                       return (
+                         <button
+                           key={opt.id}
+@@ -514,6 +501,7 @@
+                                   ...settings.defaultModel,
+                                   effort: opt.id as 'low' | 'medium' | 'high',
+                                 },
++                                ...(isDsh ? { hostEffort: opt.id } : {}),
+                               },
+                               '已更新默认思考强度',
+                             )
+@@ -672,10 +660,8 @@
                      <input
                        type="text"
                        aria-label="任务工作区根目录"
@@ -313,12 +335,12 @@
                        className={`${INPUT_BASE_CLASS} w-full pl-9`}
                      />
                    </div>
-@@ -792,12 +775,12 @@
+@@ -792,12 +778,12 @@
                            </div>
                            <div className="text-xs leading-none text-slate-500 dark:text-slate-400 numeric-text">
                              传输协议：{conn.transport === 'stdio' ? '本机 stdio' : 'Streamable HTTP'}
 -                            {conn.lastTestedAt ? ` · 上次测试 ${conn.lastTestedAt}` : ''}
-+                            {conn.lastTestedAt ? ` · 上次测试 ${tested[conn.id]}` : ''}
++                            {tested[conn.id] ? ` · 上次测试 ${tested[conn.id]}` : ''}
                            </div>
                          </div>
  
@@ -328,7 +350,7 @@
                              <span className="inline-flex items-center gap-1.5 text-xs leading-none font-medium text-emerald-700 dark:text-emerald-400">
                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                <span>连接正常</span>
-@@ -891,10 +874,11 @@
+@@ -891,10 +877,11 @@
                              <p className="text-xs text-slate-500 dark:text-slate-400">
                                绑定目标：{connector.bindingTarget}
                              </p>
@@ -342,7 +364,29 @@
                            </span>
                          </div>
  
-@@ -1093,19 +1077,21 @@
+@@ -948,7 +935,12 @@
+                           <SettingRow
+                             title="自动接单"
+-                            description="收到授权账号派单消息时自动创建任务并保留原工单回传位置。"
++                            description={isDsh ? '在 DSH 高级管理的「设置 → MCP 服务 → 派单规则」中配置派单人和准入规则。' : '收到授权账号派单消息时自动创建任务并保留原工单回传位置。'}
+                           >
++                            {isDsh ? (
++                              <button type="button" className="text-xs text-blue-600" onClick={hostManage}>
++                                打开 DSH 高级管理
++                              </button>
++                            ) : (
+                             <SettingsSwitch
+                               ariaLabel={`${connector.name} 自动接单`}
+                               checked={connector.autoAccept}
+@@ -962,6 +954,7 @@
+                                 );
+                               }}
+                             />
++                            )}
+                           </SettingRow>
+                         </div>
+                       </div>
+@@ -1093,19 +1086,21 @@
                    <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                    <span>历史版本</span>
                    <span className="text-xs leading-none text-slate-400 dark:text-slate-500 numeric-text">
@@ -483,7 +527,7 @@
 +                                  {member.pressure || !isDsh ? barPct+'%' : '待上报'}
                                  </span>
                                </div>
-                             </div>
+                               <div
 @@ -2246,7 +2247,7 @@
              const ctxMember = membersById.get(contextMenu.memberId);
              if (
@@ -665,3 +709,10 @@
          <WorkflowEditorModal
            team={activeTeam}
            onClose={() => setWorkflowEditorOpen(false)}
+--- a/src/data/seedData.ts
++++ b/src/data/seedData.ts
+@@ -24,3 +24,3 @@
+   { id: 'workspace_write', label: '工作区读写', desc: '可在任务目录或独立 worktree 内修改并运行测试' },
+-  { id: 'full_auto', label: '自动执行测试与提交', desc: '允许本地交付提交，仍禁止自动推送远端' },
++  { id: 'full_auto', label: 'DSH 完全访问', desc: '使用宿主完全访问预设，可读写工作区外的文件并执行命令' },
+ ];

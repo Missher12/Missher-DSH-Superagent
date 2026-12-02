@@ -1,3 +1,4 @@
+import { studioPrefs, studioPreferenceDefaults } from '../src/studio-preferences.ts'
 import { Commands } from '../src/infra/commands.ts'
 import { wordCount } from '../src/infra/text.ts'
 import { realpathSync, writeFileSync } from 'node:fs'
@@ -180,6 +181,7 @@ it('persists an explicit event wait, wakes only its member with data, and never 
     schema: z.object({}).strict(), fields: [], health: [], workspace: () => ({ directory: workspace, permissionPreset: 'read-only' }) })
   register()
   const settings = host.runtime.store.settings()
+  host.runtime.store.set(studioPrefs, { ...studioPreferenceDefaults, maxReworkRounds: 6 })
   host.runtime.store.saveSettings({ ...settings, sources: { ...settings.sources, external: { enabled: true, config: {}, execution: 'team' } },
     policy: { ...settings.policy, sources: { ...settings.policy.sources, external: { allowed: [{ id: 'human' }], admission: {} } } } })
   const trigger = { id: 'wait-origin', source: 'external', threads: [{ source: 'external', id: 'task' }],
@@ -188,6 +190,7 @@ it('persists an explicit event wait, wakes only its member with data, and never 
   const root = host.runtime.engine.decide(trigger.id, { kind: 'accept', title: '事件等待', scope: trigger.text, name: 'event-wait', reason: '授权任务' }).ticketId!
   await settle()
   const team = await finishIntake(host.runtime.teams!.list()[0]!.id)
+  expect(team.maxRounds).toBe(6)
   await complete(team.coordinatorTicketId!)
   const build = host.runtime.teams!.get(team.id).members.find(member => member.id === 'build')!.ticketId!
   const session = await readySession(build)

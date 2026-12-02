@@ -1,3 +1,4 @@
+import { studioPrefs } from '../studio-preferences.ts'
 /** DSH executor: manages one persistent worker session and workspace directory per ticket. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { WorkspaceBinding } from '../sources/kind.ts'
@@ -640,7 +641,7 @@ export class DshExecutor implements Executor {
    */
   private retries(key: string, error: unknown): boolean {
     const tries = this.transient.get(key) ?? 0
-    if (this.host.store.get<{autoRetryTransient?:boolean}>('studio:preferences')?.autoRetryTransient === false || !transient(error) || tries >= TRANSIENT_TRIES) { this.transient.delete(key); return false }
+    if (this.host.store.get(studioPrefs)?.autoRetryTransient === false || !transient(error) || tries >= TRANSIENT_TRIES) { this.transient.delete(key); return false }
     this.transient.set(key, tries + 1)
     return true
   }

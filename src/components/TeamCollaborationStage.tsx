@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -12,6 +13,7 @@ import {
   Activity,
   AlertCircle,
   Camera,
+  Cpu,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -50,6 +52,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { MODEL_OPTIONS } from '../data/seedData';
 import type { EventLogItem, TeamMember, TeamProject } from '../types/superagent';
 import {
   buildReworkArcPath,
@@ -461,12 +464,23 @@ export function TeamCollaborationStage({
     return maxPerRank >= 3 || rankCounts.size >= 5;
   }, [team.members, effectiveRelation]);
 
+  const [modelRowHeight, setModelRowHeight] = useState(14);
+  const memberIds = JSON.stringify(team.members.map(member => member.id));
+  useLayoutEffect(() => {
+    const rows = Array.from(canvasInnerRef.current?.querySelectorAll<HTMLElement>('[data-testid="node-model-row"]') ?? []);
+    const measure = () => setModelRowHeight(Math.max(14, ...rows.map(row => row.offsetHeight)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    rows.forEach(row => observer.observe(row));
+    return () => observer.disconnect();
+  }, [team.id, memberIds]);
+
   const TOPOLOGY_LAYOUT_OPTS = useMemo(
     () =>
       isDenseLayout
         ? {
             nodeWidth: 214,
-            nodeHeight: 132,
+            nodeHeight: 132 + 6 + modelRowHeight,
             colGap: 72,
             rowGap: 18,
             paddingX: 40,
@@ -474,13 +488,13 @@ export function TeamCollaborationStage({
           }
         : {
             nodeWidth: 222,
-            nodeHeight: 146,
+            nodeHeight: 146 + 6 + modelRowHeight,
             colGap: 80,
             rowGap: 28,
             paddingX: 44,
             paddingY: 112,
           },
-    [isDenseLayout],
+    [isDenseLayout, modelRowHeight],
   );
 
   // Automatically engage Force-Directed Graph layout optimization when team grows to 4-5+ members
@@ -2015,6 +2029,8 @@ export function TeamCollaborationStage({
                     ((incomingCount.get(member.id) ?? 0) > 0 || Boolean(dragWire));
                   const canWireOut = team.kind === 'team';
                   const barPct = Math.max(0, Math.min(100, member.contextPercent));
+                  const modelName = member.displayModel?.name ??
+                    MODEL_OPTIONS.find(option => option.id === member.model.modelId)?.label ?? member.model.modelId;
                   const statusVisuals = getNodeStatusVisuals(member.status);
 
                   return (
@@ -2091,6 +2107,7 @@ export function TeamCollaborationStage({
                             }}
                             aria-pressed={isSelected}
                             aria-label={`查看成员节点「${member.name}」详情与会话`}
+                            aria-description={`模型 ${modelName}`}
                             title={isWorking ? '左键查看详情与会话 · 右键打开执行控制菜单' : undefined}
                             className={`w-full h-full text-left flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-blue-600 rounded-[14px] numeric-text ${
                               isDenseLayout ? 'p-2.5 gap-1.5' : 'p-3 gap-2'
@@ -2116,7 +2133,7 @@ export function TeamCollaborationStage({
                               </p>
                             </div>
 
-                            {/* Stacked Two-Row Footer: Unified 11px Text, gap-1.5 Icon Spacing & .numeric-text */}
+                            {/* Session, context usage and model */}
                             <div className="pt-2 border-t border-slate-100/90 dark:border-slate-800/80 space-y-1.5 text-[11px] leading-none numeric-text">
                               {/* Row 1: 会话 + quiet secondary status */}
                               <div className="flex items-center justify-between gap-2">
@@ -2166,6 +2183,19 @@ export function TeamCollaborationStage({
                                 </div>
                                 <span className="text-[11px] leading-none text-slate-500 dark:text-slate-400 numeric-text w-8 text-right shrink-0">
                                   {barPct > 0 ? `${barPct}%` : '0%'}
+                                </span>
+                              </div>
+                              <div
+                                data-testid="node-model-row"
+                                title={member.displayModel?.title ?? modelName}
+                                className="flex min-w-0 items-baseline justify-between gap-2 leading-[14px]"
+                              >
+                                <span className="inline-flex shrink-0 items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                                  <Cpu className="h-3 w-3 shrink-0 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+                                  <span>模型</span>
+                                </span>
+                                <span className="min-w-0 text-right font-medium text-slate-700 [overflow-wrap:anywhere] dark:text-slate-300">
+                                  {modelName}
                                 </span>
                               </div>
                             </div>

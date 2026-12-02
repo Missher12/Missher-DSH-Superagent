@@ -93,7 +93,17 @@ export type Probe = (argv: string[]) => Promise<string>
 /** Run startup checks through DSH's worker subprocess service with worker shims removed from PATH so a `gh` wrapper script reaches the real binary. */
 export function workerProbe(subprocess: SubprocessRuntime, stateDir: string, cwd: string, signal: AbortSignal): Probe {
   const path = withoutDirectory(process.env.PATH ?? '', workerBin(stateDir))
-  return argv => runAsWorker(subprocess, ['env', `PATH=${path}`, ...argv], cwd, AbortSignal.any([signal, AbortSignal.timeout(60_000)]))
+  return async argv => {
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(60_000)])
+    try { return await runAsWorker(subprocess, argv, cwd, deadline, { PATH: path }) }
+    catch (error) {
+      // DSH may strip GIT_CONFIG_KEY_n but leave the count. Only retry the local, read-only origin lookup.
+      const origin = argv[0] === 'git' && argv[1] === '-C' && argv[3] === 'remote' && argv[4] === 'get-url'
+        && (argv.length === 6 && argv[5] === 'origin' || argv.length === 7 && argv[5] === '--push' && argv[6] === 'origin')
+      if (!origin || !(error instanceof Error) || !/missing config key GIT_CONFIG_KEY_\d+/i.test(error.message)) throw error
+      return runAsWorker(subprocess, argv, cwd, deadline, { PATH: path, GIT_CONFIG_COUNT: '0' })
+    }
+  }
 }
 
 const GithubUser = z.object({ login: z.string().regex(/^[A-Za-z0-9-]+$/), id: z.number().int().positive() })

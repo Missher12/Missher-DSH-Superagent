@@ -9,7 +9,8 @@ import { readFile } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import { LOCAL_BOARD_COLUMNS, THREAD_FILTERS, TICKET_FILTERS, type Api, type ApiResponse, type RouteParams } from './api.ts'
-import { Prefs, studioArchive, studioPrefs, studioChanges, studioSnapshot, studioSpaces } from './studio.ts'
+import { Prefs, studioPreferenceDefaults, studioPrefs } from '../studio-preferences.ts'
+import { studioArchive, studioChanges, studioSnapshot, studioSpaces } from './studio.ts'
 import { decompose } from './studio-planning.ts'
 import { sourceSkills } from './context.ts'
 import { PromptConflict, SKILL_NAME, SKILL_PREFIX, TEAM_SECTIONS, builtInBase, builtInParts, defaultPrompts, savePrompts, type Prompts }
@@ -376,7 +377,15 @@ export function registerHttp(ctx: Context, runtime: HttpHost): () => void {
         if (req.method === 'GET' && url.pathname === '/orchestrator/api/studio/workspaces') { json(res,200,studioSpaces(runtime)); return }
         if (url.pathname === '/orchestrator/api/studio/preferences') {
           if (req.method === 'PUT') runtime.store.set(studioPrefs, Prefs.parse(await readBody(req)))
-          if (req.method === 'PUT' || req.method === 'GET') { json(res,200,runtime.store.get(studioPrefs) ?? {}); return }
+          if (req.method === 'PATCH') {
+            const changed = z.record(z.string(), z.unknown()).parse(await readBody(req))
+            const merged = { ...studioPreferenceDefaults, ...runtime.store.get(studioPrefs), ...changed }
+            runtime.store.set(studioPrefs, Prefs.parse(merged))
+          }
+          if (['GET', 'PUT', 'PATCH'].includes(req.method ?? '')) {
+            json(res, 200, runtime.store.get(studioPrefs) ?? {})
+            return
+          }
         }
         if (req.method === 'POST' && url.pathname === '/orchestrator/api/studio/decompose') {
           const controller = new AbortController()

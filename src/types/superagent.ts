@@ -64,6 +64,7 @@ export interface TeamMember {
   dependencies: string[];
   status: MemberStatus;
   model: ModelConfig;
+  displayModel?: { name: string; title: string };
   worktreeBranch?: string;
   lastTool?: string;
   deliveredFilesCount: number;

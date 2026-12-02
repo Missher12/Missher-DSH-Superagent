@@ -1,3 +1,4 @@
+import { studioPrefs, studioPreferenceDefaults } from '../studio-preferences.ts'
 /** Explicit team workflows built from the existing durable local tasks and worker sessions. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
@@ -332,9 +333,12 @@ export class LocalTeams {
     if (!binding) throw new LocalTaskError('团队派单需要先为来源选择工作区')
     const id = key('source-team', ticket.id)
     if (this.runtime.store.get(records(id))) return
+    const preferences = this.runtime.store.get(studioPrefs) ?? studioPreferenceDefaults
+    const workspace = this.runtime.store.settings().executor.teamWorkspace
+      ?? (preferences.defaultExecutionMode === 'git_parallel' ? 'worktree' : 'shared')
     const request = TeamRequestSchema.parse({ requestId: `source:${ticket.id}`, title: ticket.title.slice(0, 160),
       instructions: origin.text.length <= 24000 ? origin.text : `${origin.text.slice(0, 23000)}\n完整原文较长：规划前必须用 orchestrator_team get 读取 source.text，不得遗漏后续要求。`, directory: binding.directory, permissionPreset: binding.permissionPreset,
-      coordinatorName: '策划', workflow: { maxRounds: 3, ...(this.runtime.store.settings().executor.teamWorkspace ? { workspace: this.runtime.store.settings().executor.teamWorkspace } : {}) }, members: [
+      coordinatorName: '策划', workflow: { maxRounds: preferences.maxReworkRounds, workspace }, members: [
         { id: 'build', name: '实施', instructions: '按策划核对后的原始目标完成实现，保留具体交付和检查依据。', responsibility: 'implementer' },
         { id: 'check', name: '检验', instructions: '独立检查实现与目标；真实运行必要检查。失败时给出具体问题与返工成员，通过后提交复核。', dependencies: ['build'], responsibility: 'reviewer' },
       ] })

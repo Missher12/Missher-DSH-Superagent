@@ -35,5 +35,14 @@ export interface SourceConnector extends Studio.SourceConnector {
 }
 
 export interface AppSettings extends Studio.AppSettings {
+  hostEffort?: string | null
   connectors: SourceConnector[]
 }
+
+export const studioPreferenceDefaults = {
+  defaultPermission: 'follow_dsh',
+  defaultExecutionMode: 'serial_shared',
+  maxReworkRounds: 3,
+  blockNativeSubagents: true,
+  autoRetryTransient: true,
+} as const
