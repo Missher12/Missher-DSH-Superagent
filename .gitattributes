@@ -1,0 +1,4 @@
+# Studio applies this unified diff to its TypeScript sources during the build.
+plugin/studio/host.patch text eol=lf
+src/**/*.ts text eol=lf
+src/**/*.tsx text eol=lf
