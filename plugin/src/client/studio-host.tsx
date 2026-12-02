@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { MemberChat } from './provider.tsx'
 import { occupancy } from './member-pressure.tsx'
 
 type Placement = { id: string; name: string; left: number; top: number; width: number; height: number }
+
+// Geometry changes during the drawer animation; the retained conversation stays the same.
+const Conversation = memo(function Conversation({ id, name, render }: {
+  id: string; name: string; render(id: string): ReactNode
+}) {
+  return <MemberChat.Provider value={{ name }}>{render(id)}</MemberChat.Provider>
+})
 
 export function StudioHost({
   sessions,
@@ -98,7 +105,7 @@ export function StudioHost({
               '.dt-native-transcript{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden}.dt-native-transcript>div{min-height:0;flex:1}'
             }
           </style>
-          <MemberChat.Provider value={{ name: slot.name }}>{renderSession(slot.id)}</MemberChat.Provider>
+          <Conversation id={slot.id} name={slot.name} render={renderSession} />
         </div>
       )}
       {manage && (

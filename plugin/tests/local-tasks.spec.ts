@@ -94,6 +94,14 @@ describe('DSH local task source', () => {
     expect(host.runtime.sessions.model(task.sessionId)).toMatchObject({ provider: 'example', model: 'first' })
     const changed = await host.api('PUT', `local/sessions/${task.sessionId}/model`, { provider: 'example', model: 'second' })
     expect(changed).toMatchObject({ status: 200, body: { provider: 'example', model: 'second' } })
+    const changes = await host.api('POST', 'studio/changes', {})
+    expect(changes.body).toMatchObject({ rows: expect.arrayContaining([
+      expect.objectContaining({ id: task.ticketId, members: [expect.objectContaining({
+        sessionModel: { provider: 'example', model: 'second' },
+        model: expect.objectContaining({ modelId: JSON.stringify(['example', 'second']) }),
+      })] }),
+    ]) })
+
     expect(host.ctx.agents.get(task.sessionId as import('@deepseek-ai/dsh-session').SessionId)!.session.append).toHaveBeenCalledWith('model/selection', expect.objectContaining({ model: 'second' }))
     expect(host.runtime.store.settings().executor.model).toEqual(defaults)
     const directory = host.directory

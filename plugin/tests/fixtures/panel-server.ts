@@ -1,3 +1,4 @@
+import { studioTeam } from '../../src/app/studio.ts'
 /**
  * Typed fake management API server for panel tests. Implements every route in `src/app/api.ts` and records any
  * undeclared query parameter or body mismatch in `server.misuse`, which `usePanelServer` asserts is empty after each test.
@@ -327,6 +328,10 @@ const ROUTES: { [K in keyof Api]: Route<K> } = {
     teams: Object.values(server.teamViews).map(({ members: _members, handoffs: _handoffs, deliveries: _deliveries, error: _error, ...index }) => index),
     team: query.team ? server.teamViews[query.team] : undefined }) },
   'POST local/teams': { body: true, answer: () => server.nextTeamId && server.teamViews[server.nextTeamId] || refuse(400, 'No team fixture selected') },
+  'POST studio/prepare': { body: true, answer: () => {
+    const team = server.nextTeamId && server.teamViews[server.nextTeamId]
+    return team ? studioTeam(team) : refuse(400, 'No team fixture selected')
+  } },
   'POST local/teams/prepare': { body: true, answer: () => server.nextTeamId && server.teamViews[server.nextTeamId] || refuse(400, 'No team fixture selected') },
   'PUT local/teams/:id/plan': { body: true, answer: ({ params }) => server.teamViews[params.id] ?? refuse(404, 'Team not found') },
   'POST local/teams/:id/members': { body: true, answer: ({ params, body }) => {
@@ -389,6 +394,7 @@ const ROUTES: { [K in keyof Api]: Route<K> } = {
     return { items: items.slice(offset, offset + limit), total: items.length,
       next_offset: offset + limit < items.length ? offset + limit : null }
   } },
+  'GET local/workspaces/:id/git-mode': { answer: () => ({ available: false, reason: '测试工作区使用同目录串行' }) },
   'GET local/workspaces': { answer: () => server.workspaceChoices.map(workspace => ({ ...workspace, activeTasks: workspace.activeTasks ?? 0, protected: workspace.protected ?? false })) },
   'GET local/capabilities': { answer: () => ({ tools: [
     { name: 'missher_project_ops_doctor', registered: true, worker: true, lastCall: undefined },

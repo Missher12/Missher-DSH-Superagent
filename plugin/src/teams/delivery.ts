@@ -2,7 +2,7 @@
 import { closeSync, existsSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
 import type { Ticket } from '../core/index.ts'
-import { workerSessionId } from '../executor/dsh.ts'
+import { workerSessionId } from '../executor/messages.ts'
 import { family } from '../kv.ts'
 import type { Store } from '../app/store.ts'
 import type { DeliveryInput, DeliveryRecord } from './contracts.ts'

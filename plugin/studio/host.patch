@@ -50,19 +50,57 @@
    if (totalNodes === 1) {
 --- a/src/components/NewTaskModal.tsx
 +++ b/src/components/NewTaskModal.tsx
-@@ -1,3 +1,4 @@
+@@ -1,4 +1,6 @@
+-import { useEffect, useState } from 'react';
 +import {isDsh} from '../runtime-mode'
- import { useEffect, useState } from 'react';
++import {useGitExecutionMode} from '../useGitExecutionMode'
++import { useEffect, useRef, useState } from 'react';
  import {
    ChevronDown,
-@@ -114,12 +115,13 @@
- 
+   ChevronRight,
+@@ -63,6 +65,15 @@
+     return () => document.removeEventListener('keydown', handleKeyDown);
+   }, [open, onClose]);
+
++  const git = useGitExecutionMode(open, draft);
++  const requestController = useRef<AbortController | null>(null);
++  useEffect(() => {
++    setAiLoading(false);
++    setAiError(null);
++    setValidationError(null);
++    return () => { requestController.current?.abort(); requestController.current = null; };
++  }, [open, draft]);
++
+   if (!open) return null;
+
+   const projectWorkspaces = workspaces.filter((w) => !w.isRootTaskDir);
+@@ -74,7 +85,7 @@
+   const workspaceSummary =
+     draft.workspaceMode === 'existing'
+       ? `${selectedWorkspace?.title ?? '现有项目'} · ${
+-          draft.executionMode === 'git_parallel' ? 'Git 并行' : '同目录串行'
++          git.mode === 'git_parallel' ? 'Git 并行' : '同目录串行'
+         }`
+       : '独立任务目录';
+
+@@ -108,18 +119,23 @@
+       return;
+     }
+
++    requestController.current?.abort();
++    const controller = new AbortController();
++    requestController.current = controller;
+     setAiLoading(true);
+     setAiError(null);
+     setValidationError(null);
+
      try {
        const ws = workspaces.find((w) => w.id === draft.workspaceId);
 -      const response = await fetch('/api/decompose-plan', {
 +      const response = await fetch(isDsh ? '/orchestrator/api/studio/decompose' : '/api/decompose-plan', {
          method: 'POST',
 -        headers: { 'Content-Type': 'application/json' },
++        signal: controller.signal,
 +        headers: { 'Content-Type': 'application/json', 'x-orchestrator-request':'1' },
          body: JSON.stringify({
            title: draft.title.trim(),
@@ -71,6 +109,84 @@
            workspaceName: draft.workspaceMode === 'existing' ? ws?.title : undefined,
          }),
        });
+@@ -133,6 +149,7 @@
+         throw new Error(payload.error || `请求失败（状态码 ${response.status}）`);
+       }
+
++      if (controller.signal.aborted) return;
+       const { plan } = payload;
+       onChangeDraft({
+         ...draft,
+@@ -140,7 +157,7 @@
+         presetId: 'ai-custom',
+         aiGenerated: true,
+         title: draft.title.trim() || plan.suggestedTitle,
+-        executionMode: plan.recommendedMode,
++        executionMode: draft.executionMode,
+         strategySummary: plan.strategySummary,
+         customMembers: plan.members.map((m) => ({
+           id: m.id,
+@@ -152,9 +169,12 @@
+         interfaceChecks: plan.interfaceChecks,
+       });
+     } catch (err) {
+-      setAiError(err instanceof Error ? err.message : 'AI 自动拆解失败，请稍后重试。');
++      if (!controller.signal.aborted) setAiError(err instanceof Error ? err.message : 'AI 自动拆解失败，请稍后重试。');
+     } finally {
+-      setAiLoading(false);
++      if (requestController.current === controller) {
++        requestController.current = null;
++        setAiLoading(false);
++      }
+     }
+   };
+
+@@ -214,6 +234,7 @@
+
+   const handleSubmit = (e: React.FormEvent) => {
+     e.preventDefault();
++    if (aiLoading || git.waitingForGit) return;
+     if (!draft.title.trim()) {
+       setValidationError('请填写任务标题。');
+       return;
+@@ -231,7 +252,7 @@
+       return;
+     }
+     setValidationError(null);
+-    onSubmit(draft);
++    onSubmit({ ...draft, executionMode: git.mode });
+   };
+
+   return (
+@@ -699,7 +720,7 @@
+                             <span>执行并发方式</span>
+                           </span>
+                           <select
+-                            value={draft.executionMode}
++                            value={git.mode}
+                             onChange={(e) =>
+                               onChangeDraft({
+                                 ...draft,
+@@ -708,9 +729,10 @@
+                             }
+                             className="w-full h-9 px-2.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+                           >
+-                            <option value="git_parallel">Git 独立并行（独立分支与 worktree）</option>
++                            <option value="git_parallel" disabled={!git.gitAvailable}>Git 独立并行（独立分支与 worktree）</option>
+                             <option value="serial_shared">同目录串行（依次执行）</option>
+                           </select>
++                          {git.reason && <span className="block text-xs text-slate-500 dark:text-slate-400">{git.reason}</span>}
+                         </label>
+                       )}
+                     </div>
+@@ -813,6 +835,7 @@
+             <button
+               type="submit"
+               form="new-task-form"
++              disabled={aiLoading || git.waitingForGit}
+               className="h-9 px-4 rounded-xl text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 shadow-xs"
+             >
+               {draft.kind === 'team' ? '创建并进入会话' : '派出单成员任务'}
 --- a/src/components/FilePreviewModal.tsx
 +++ b/src/components/FilePreviewModal.tsx
 @@ -8,6 +8,7 @@
@@ -580,13 +696,13 @@
      [teams],
    );
  
-+  return { workspaces, settings, error: '', loaded: true, teams, darkMode, setDarkMode, activePage, setActivePage, settingsSection, setSettingsSection, workspaceAutoAdd, setWorkspaceAutoAdd, mobileSidebarOpen, setMobileSidebarOpen, memberModalOpen, setMemberModalOpen, activeDrawer, setActiveDrawer, workflowEditorOpen, setWorkflowEditorOpen, setPreviewFilePath, newTaskOpen, taskDraft, setTaskDraft, toast, activeTeam, activeMember, setNewTaskOpen, handleSelectTeam, handleSelectMemberNode, handleDeleteTeam, handleCreateTask, openWorkflow: () => setWorkflowEditorOpen(true), handleSaveWorkflow, handleQuickAddAfter, handleConnectDependency, handleDisconnectDependency, handleForceResetMemberContext, handlePauseMemberBranch, handleSendMessage, handleSupplementContinue, handleContinueFinalReview, handleUpdateMemberModel, handleSwitchTeamWorkspace, handleToggleTeamWorktree, handleRetrySourceDelivery, handleStopTeam, handleRetryTeam, handleAddWorkspace, handleRemoveWorkspace, handleDispatchToWorkspace, handleUpdateSettings, previewFile, attentionCount, settingsReady: true };
++  return { workspaces, settings, modelCatalog: undefined, error: '', loaded: true, teams, darkMode, setDarkMode, activePage, setActivePage, settingsSection, setSettingsSection, workspaceAutoAdd, setWorkspaceAutoAdd, mobileSidebarOpen, setMobileSidebarOpen, memberModalOpen, setMemberModalOpen, activeDrawer, setActiveDrawer, workflowEditorOpen, setWorkflowEditorOpen, setPreviewFilePath, newTaskOpen, taskDraft, setTaskDraft, toast, activeTeam, activeMember, setNewTaskOpen, handleSelectTeam, handleSelectMemberNode, handleDeleteTeam, handleCreateTask, openWorkflow: () => setWorkflowEditorOpen(true), handleSaveWorkflow, handleQuickAddAfter, handleConnectDependency, handleDisconnectDependency, handleForceResetMemberContext, handlePauseMemberBranch, handleSendMessage, handleSupplementContinue, handleContinueFinalReview, handleUpdateMemberModel, handleSwitchTeamWorkspace, handleToggleTeamWorktree, handleRetrySourceDelivery, handleStopTeam, handleRetryTeam, handleAddWorkspace, handleRemoveWorkspace, handleDispatchToWorkspace, handleUpdateSettings, previewFile, attentionCount, settingsReady: true };
 +}
 +
 +const useWorkbench = import.meta.env.MODE === 'dsh' ? useDshWorkbench : useExampleWorkbench;
 +
 +export default function App() {
-+  const { workspaces, settings, error, loaded, teams, darkMode, setDarkMode, activePage, setActivePage, settingsSection, setSettingsSection, workspaceAutoAdd, setWorkspaceAutoAdd, mobileSidebarOpen, setMobileSidebarOpen, memberModalOpen, setMemberModalOpen, activeDrawer, setActiveDrawer, workflowEditorOpen, setWorkflowEditorOpen, setPreviewFilePath, newTaskOpen, taskDraft, setTaskDraft, toast, activeTeam, activeMember, setNewTaskOpen, handleSelectTeam, handleSelectMemberNode, handleDeleteTeam, handleCreateTask, openWorkflow, handleSaveWorkflow, handleQuickAddAfter, handleConnectDependency, handleDisconnectDependency, handleForceResetMemberContext, handlePauseMemberBranch, handleSendMessage, handleSupplementContinue, handleContinueFinalReview, handleUpdateMemberModel, handleSwitchTeamWorkspace, handleToggleTeamWorktree, handleRetrySourceDelivery, handleStopTeam, handleRetryTeam, handleAddWorkspace, handleRemoveWorkspace, handleDispatchToWorkspace, handleUpdateSettings, previewFile, attentionCount, settingsReady } = useWorkbench();
++  const { workspaces, settings, modelCatalog, error, loaded, teams, darkMode, setDarkMode, activePage, setActivePage, settingsSection, setSettingsSection, workspaceAutoAdd, setWorkspaceAutoAdd, mobileSidebarOpen, setMobileSidebarOpen, memberModalOpen, setMemberModalOpen, activeDrawer, setActiveDrawer, workflowEditorOpen, setWorkflowEditorOpen, setPreviewFilePath, newTaskOpen, taskDraft, setTaskDraft, toast, activeTeam, activeMember, setNewTaskOpen, handleSelectTeam, handleSelectMemberNode, handleDeleteTeam, handleCreateTask, openWorkflow, handleSaveWorkflow, handleQuickAddAfter, handleConnectDependency, handleDisconnectDependency, handleForceResetMemberContext, handlePauseMemberBranch, handleSendMessage, handleSupplementContinue, handleContinueFinalReview, handleSwitchTeamWorkspace, handleToggleTeamWorktree, handleRetrySourceDelivery, handleStopTeam, handleRetryTeam, handleAddWorkspace, handleRemoveWorkspace, handleDispatchToWorkspace, handleUpdateSettings, previewFile, attentionCount, settingsReady } = useWorkbench();
 +
    const renderSettingsMenu = (compact = false) => (
      <SettingsMenuButton
@@ -685,7 +801,7 @@
 +                  onDisconnectDependency={handleDisconnectDependency}
 +                  onOpenWorkflowEditor={openWorkflow}
 +                  onPreviewFile={(path) => setPreviewFilePath(path)}
-+                  onUpdateMemberModel={handleUpdateMemberModel}
++                  modelCatalog={modelCatalog}
 +                />
 +              )}
            </>

@@ -11,8 +11,10 @@
 在空闲时使用 DSH 的插件管理更新已有的 `@missher/dsh-superagent` 实例，选择本地安装包。如使用官方命令行，在当前插件停用后运行以下命令，再启用同一实例。
 
 ```sh
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add /绝对路径/missher-dsh-superagent-2.0.9.tgz
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add /绝对路径/missher-dsh-superagent-2.0.11.tgz
 ```
 
 源码构建需要 Node 24、pnpm 和 Bun。Gemini-SuperAgent 根目录执行 `bun install --frozen-lockfile` 和 `pnpm --dir plugin install --frozen-lockfile`，之后执行 `bun run build:plugin` 和 `bun run pack:plugin`。正式插件直接使用 DSH 的模型目录，AI 拆解无需另配 Gemini 密钥。
 
+
+新建团队任务时，点击「AI 自动拆解分工」会预览成员、职责、依赖和验收项。执行方式沿用高级执行配置中的选择。普通目录和独立任务目录使用同目录串行，已提交且干净的 Git 项目根目录可选择独立工作树。点击「创建并进入会话」后仍处于讨论阶段，由用户确认开工。

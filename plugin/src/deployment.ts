@@ -1,4 +1,5 @@
 /** Plugin configuration and startup verification for repository access and agent CLI identities. */
+import type { GitHubAccount } from './infra/github-account.ts'
 import { LIMITS } from './limits.ts'
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, isAbsolute, join } from 'node:path'
@@ -11,6 +12,8 @@ import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { runAsWorker, sameDirectory, withoutDirectory, workerBin } from './infra/environment.ts'
 import { absoluteDirectory } from './infra/paths.ts'
 import { SetupError } from './setup.ts'
+
+export { githubAccount } from './infra/github-account.ts'
 
 const reason = (error: unknown): string => error instanceof Error ? error.message : String(error)
 const absolute = (description: string) => s.transform(s.string(), (value, options) => {
@@ -67,16 +70,10 @@ export const SETUP_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 export interface Deployment extends Machine {
   repository: string
-  github?: { cli: string; login: string; noreply: string }
+  github?: GitHubAccount
   feishu?: FeishuBot
 }
 export interface FeishuBot { cli: string; appId: string; brand: 'feishu' | 'lark'; botId: string; name: string; credential?: string }
-
-/** GitHub adapters must opt into a configured account; local mode has none. */
-export function githubAccount(deployment: Pick<Deployment, 'github'>): NonNullable<Deployment['github']> {
-  if (!deployment.github) throw new Error('GitHub is not connected in local mode')
-  return deployment.github
-}
 
 /** Resolve a command name or absolute path to an executable file, ignoring the worker shim directory. */
 export function executable(name: string, path: string, exclude?: string): string {

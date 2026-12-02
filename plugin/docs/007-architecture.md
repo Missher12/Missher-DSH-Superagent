@@ -379,9 +379,11 @@ Local desktop adaptation additions:
 | `src/app/views/settings.ts` | The settings page's view: each block with its revision, each Source's settings with its kind's form, and the execution environment |
 | `src/app/views/overview.ts` | The overview: Tickets that need a person, problems, the last day's flow and the Executor's load |
 | `src/app/views/workbench.ts` | Read-only control workspace, managed sessions and task / tool activity |
-| `src/executor/dsh.ts` | The DshExecutor, `WorkerSlots`, `ticketExecution`, `inputMessage` and `mandateInstructions` |
+| `src/executor/dsh.ts` | The DshExecutor, `WorkerSlots`, `ticketExecution` and `mandateInstructions` |
+| `src/executor/messages.ts` | Worker session IDs, ticket input messages and trigger previews shared by execution and the workbench |
 | `src/executor/workspace.ts` | Canonical workspace validation and captured execution bindings for all local-mode sources |
 | `src/executor/background.ts` | A worker's background work in DeepSeek Harness, the shell jobs its Session owns (`ctx.jobs`) and its subagents (`ctx.subagents`): `runningJobs`, `untilQuiet`, `killJobs`, `collectJobs`, `stopSubagents`, `stopBackground`, `until`, and `cancelled`, the workers whose turn a stop of their subagents cancelled |
+| `src/infra/github-account.ts` | The configured GitHub account and the shared check for its presence |
 | `src/infra/commands.ts` | `Commands`, the CLI transport: `run`; `api` and `pages`, limited to the configured repository and validated; `lark` as the bot; `git`. `CliError` carries the code a command's output reports, such as a GitHub HTTP status, and a command that prints nothing fails with how it ended, never with its arguments; `validItems` skips and counts the malformed items of a list |
 | `src/infra/environment.ts` | The agent's process environment: command shims, the git configuration and credential helper, `runAsWorker`, and the checks of the environment and of a Ticket's directory |
 | `src/infra/paths.ts` | Native fully qualified directories and the package's root, where packaged files are |
@@ -485,6 +487,7 @@ Local desktop adaptation checks:
 | `tests/team-transitions.spec.ts` | Recorded dispatch, review and return paths and their orthogonal geometry |
 | `tests/team-panel.spec.tsx` | Explicit team overview, member selection, task creation, native sessions and delivery previews |
 | `tests/client-registration.spec.ts` | Host-owned conversation slot contract and cold session initialization |
+| `tests/studio-host.spec.tsx` | Native conversation identity and render count as the member drawer moves or resizes |
 | `tests/studio-panel.spec.tsx` | Inline task validation, workspace form registration and persisted sidebar resizing |
 | `tests/density.spec.tsx` | Fixed comfortable spacing and preservation of unsaved settings |
 | `tests/select.spec.tsx` | Host menu selection, disabled choices, form validation, focus and local resize behavior |

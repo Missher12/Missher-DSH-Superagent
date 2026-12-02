@@ -26,6 +26,9 @@ it('keeps the Studio brief and reports only changed projects after a revisioned 
   const team=await teams.prepare({...draft,initialObjective:instructions,confirmStart:true,workflow:{maxRounds:3,workspace:'shared'}})
   const initial=studioChanges(host.runtime,{})
   const projected=initial.rows.find(t=>t.id===team.id)!
+  const created = await host.api('POST', 'studio/prepare', { ...draft, initialObjective: instructions, confirmStart: true, workflow: { maxRounds: 3, workspace: 'shared' } })
+  expect(created.status).toBe(200)
+  expect(created.body).toEqual(projected)
   expect(projected.objective).toBe(instructions)
   expect(projected.members[0]?.sessionId).toBe(team.commanderSessionId)
   expect(studioChanges(host.runtime,initial.versions).rows).toEqual([])
@@ -38,6 +41,11 @@ it('keeps the Studio brief and reports only changed projects after a revisioned 
   expect(studioChanges(host.runtime,changed.versions).rows[0]?.members.find(m=>m.id==='build')?.branchPaused).toBe(true)
   await teams.toggleBranch(team.id,'build')
   expect(teams.get(team.id).pausedBranches).toEqual([])
+  const choice = { provider: 'example', model: 'team-draft' }
+  expect(await host.api('PUT', `local/sessions/${team.commanderSessionId}/model`, choice)).toMatchObject({ status: 200, body: choice })
+  expect(await host.api('GET', `local/sessions/${team.commanderSessionId}/model`)).toMatchObject({ status: 200, body: choice })
+  expect((await host.api('PUT', 'local/sessions/superagent-setup-missing/model', choice)).status).toBe(404)
+  expect(studioChanges(host.runtime, {}).rows.find(row => row.id === team.id)?.members[0]?.sessionModel).toEqual(choice)
 })
 
 it('prepares a team without executing and admits the first native message with its image exactly once', async () => {

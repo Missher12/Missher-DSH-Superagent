@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import { LOCAL_BOARD_COLUMNS, THREAD_FILTERS, TICKET_FILTERS, type Api, type ApiResponse, type RouteParams } from './api.ts'
 import { Prefs, studioPreferenceDefaults, studioPrefs } from '../studio-preferences.ts'
-import { studioArchive, studioChanges, studioSnapshot, studioSpaces } from './studio.ts'
+import { studioArchive, studioChanges, studioSnapshot, studioSpaces, studioTeam } from './studio.ts'
 import { decompose } from './studio-planning.ts'
 import { sourceSkills } from './context.ts'
 import { PromptConflict, SKILL_NAME, SKILL_PREFIX, TEAM_SECTIONS, builtInBase, builtInParts, defaultPrompts, savePrompts, type Prompts }
@@ -190,10 +190,13 @@ function routes(runtime: HttpHost): Routes {
   const teams = () => { if (!runtime.teams) throw new RouteError(404, '团队任务尚未启用'); return runtime.teams }
   const ticket = (id: string) => { if (!store.tickets.get(id)) throw new RouteError(404, 'Ticket not found'); return id }
   const promptBody = (input: { body: (maxBytes?: number) => Promise<unknown> }) => input.body(4 * runtime.machine.promptMaxChars.get() + 4096)
+  const prepareTeam = async (body: (maxBytes?: number) => Promise<unknown>) =>
+    teams().prepare(TeamPreparationSchema.parse(await body(256 * 1024)))
   return {
     'GET local/workbench': ({ query }) => { if (!runtime.local) throw new RouteError(404, 'Local mode is not enabled'); return runtime.workbench(query.session, query.team) },
     'POST local/teams': async ({ body }) => teams().create(TeamRequestSchema.parse(await body(256 * 1024))),
-    'POST local/teams/prepare': async ({ body }) => teams().prepare(TeamPreparationSchema.parse(await body(256 * 1024))),
+    'POST local/teams/prepare': ({ body }) => prepareTeam(body),
+    'POST studio/prepare': async ({ body }) => studioTeam(await prepareTeam(body)),
     'PUT local/teams/:id/plan': async ({ params, body }) => teams().updatePlan(params.id, TeamEditSchema.parse(await body(256 * 1024))),
     'POST local/teams/:id/members': async ({ params, body }) => teams().addMember(params.id, TeamMemberSchema.parse(await body(64 * 1024))),
     'GET local/tasks/:id/workbench': ({ params }) => {
@@ -236,6 +239,8 @@ function routes(runtime: HttpHost): Routes {
       if (!runtime.local) throw new RouteError(404, 'Local task intake is not enabled')
       return runtime.local.workspaces()
     },
+    'GET local/workspaces/:id/git-mode': ({ params, query }) => teams().gitAvailability(params.id,
+      z.object({ permissionPreset: z.string().max(200).optional() }).parse(query).permissionPreset),
     'GET local/capabilities': () => runtime.sessions.capabilities(),
     'GET local/permissions': () => {
       if (!runtime.local) throw new RouteError(404, 'Local task intake is not enabled')

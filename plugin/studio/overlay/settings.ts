@@ -1,4 +1,4 @@
-import type { AppSettings, PromptTemplate, SourceConnector } from './types/superagent.ts'
+import type { AppSettings, PromptTemplate, SourceConnector, ModelCatalog } from './types/superagent.ts'
 import { studioPreferenceDefaults } from '../../studio/shared/workbench.ts'
 import { hostManage, modelValue, request, type HostModel } from './host.ts'
 
@@ -85,7 +85,7 @@ export async function settingsSnapshot() {
     request<PromptData>('prompts'),
     request<McpData>('mcp'),
     request<Partial<Preferences>>('studio/preferences'),
-    request<{ default?: HostModel | null; groups: { id: string; models: { id: string; name: string; reasoning?: { efforts?: { id: string }[] } }[] }[] }>('models'),
+    request<ModelCatalog>('models'),
   ])
   const executor = s.blocks.executor.value,
     saved = p.current.config

@@ -45,7 +45,7 @@ export function sanitizeDecomposedPlan(raw: unknown, fallbackTitle: string): Dec
       : '已按目标拆解并行实施与独立验证环节。';
 
   const recommendedMode: WorkspaceExecutionMode =
-    input.recommendedMode === 'serial_shared' ? 'serial_shared' : 'git_parallel';
+    input.recommendedMode === 'git_parallel' ? 'git_parallel' : 'serial_shared';
 
   const rawMembers = Array.isArray(input.members) ? input.members : [];
   const usedIds = new Set<string>(['$commander', 'coordinator']);

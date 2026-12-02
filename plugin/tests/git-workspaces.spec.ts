@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -89,4 +89,25 @@ it('does not adopt a foreign branch or discard unpublished changes when preparin
   expect(readFileSync(join(review.workspace.directory, 'mine.txt'), 'utf8')).toBe('keep\n')
   git(review.workspace.directory, 'switch', '-c', 'foreign')
   await expect(manager.capture(review.workspace)).rejects.toThrow(/分支/)
+})
+
+it('checks Git eligibility without creating branches, worktrees or folders during planning', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'superagent-preview-')); roots.push(root)
+  const repo = join(root, 'project'), work = join(root, 'worktrees')
+  mkdirSync(repo)
+  const manager = new GitWorkspaces(work)
+  await expect(manager.inspect(repo)).rejects.toThrow('同目录串行')
+  await expect(manager.plan(repo, 'plain')).rejects.toThrow('同目录串行')
+  git(repo, 'init', '-q')
+  await expect(manager.inspect(repo)).rejects.toThrow('已有一次提交')
+  git(repo, 'commit', '--allow-empty', '-qm', 'base')
+  const list = git(repo, 'worktree', 'list', '--porcelain')
+  expect((await manager.inspect(repo)).base).toBe(git(repo, 'rev-parse', 'HEAD'))
+  mkdirSync(join(repo, 'child'))
+  await expect(manager.inspect(join(repo, 'child'))).rejects.toThrow('Git 根目录')
+  writeFileSync(join(repo, 'keep.txt'), 'untouched')
+  await expect(manager.inspect(repo)).rejects.toThrow('未提交的修改')
+  expect(readFileSync(join(repo, 'keep.txt'), 'utf8')).toBe('untouched')
+  expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(list)
+  expect(existsSync(work)).toBe(false)
 })

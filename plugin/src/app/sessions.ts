@@ -37,6 +37,7 @@ export interface SessionsHost {
   readonly local?: boolean
   readonly masterId: string
   readonly lifetime: AbortSignal
+  isDraftSession?(id: string): boolean
   closing(): boolean
   /** Execution environment variables for `ticket`, rendered into its worker's system prompt. */
   githubTeamMember?(ticketId: string): boolean
@@ -133,8 +134,10 @@ export class Sessions {
     ctx.on('session/event', (session, event) => {
       const agent = ctx.agents.get(session.id)
       const binding = agent && agent.session === session ? this.bindings.get(agent) : undefined
-      if (event.type === 'model/selection' && ticketOfSession(session.id) && this.host.store.tickets.get(ticketOfSession(session.id)!)) {
-        this.host.store.set(sessionModels(session.id), event.data)
+      if (event.type === 'model/selection') {
+        const ticketId = ticketOfSession(session.id)
+        if ((ticketId && this.host.store.tickets.get(ticketId)) || this.host.isDraftSession?.(session.id))
+          this.host.store.set(sessionModels(session.id), event.data)
       }
       if (!agent || !binding || binding.subagent) return
       if (event.type === 'model/selection') {
@@ -212,7 +215,8 @@ export class Sessions {
   }
   private requireManaged(id: string): void {
     const ticketId = ticketOfSession(id)
-    if (id !== this.host.masterId && (!ticketId || !this.host.store.tickets.get(ticketId))) throw new UserError('unknownAssignment')
+    if (id === this.host.masterId || (ticketId && this.host.store.tickets.get(ticketId)) || this.host.isDraftSession?.(id)) return
+    throw new UserError('unknownAssignment')
   }
   /** Change only this Session; an already assembled request keeps its model until the next step. */
   async selectModel(id: string, model: RoleModel | null): Promise<RoleModel> {
@@ -225,10 +229,14 @@ export class Sessions {
     catch (error) { throw new UserError('modelUnavailable', { block: 'executor', error: String(error) }) }
     const result = await this.ctx.sessionController.resolveAgent(id as SessionId)
     if ('error' in result && result.error.code !== 'session/not-found') throw result.error
+    this.requireManaged(id)
     this.host.store.set(sessionModels(id), selected)
     if (!('error' in result)) {
-      await this.decorate(result.agent)
-      this.bindModel(result.agent, this.bindings.get(result.agent)!, selected)
+      // Planning conversations use DSH's native model selection and retain their discussion-only tool scope.
+      if (!this.host.isDraftSession?.(id)) {
+        await this.decorate(result.agent)
+        this.bindModel(result.agent, this.bindings.get(result.agent)!, selected)
+      }
       result.agent.session.append('model/selection', selected)
       await this.ctx.sessionPersistence.flush()
     }

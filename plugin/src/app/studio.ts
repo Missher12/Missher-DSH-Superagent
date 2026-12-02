@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
 import { ticketStage, latestReport, type Ticket } from '../core/index.ts'
-import { workerSessionId } from '../executor/dsh.ts'
+import { workerSessionId } from '../executor/messages.ts'
 import { memberEvents } from '../teams/local.ts'
 import { latestDelivery } from '../teams/delivery.ts'
 import { record } from '../kv.ts'
@@ -23,7 +23,13 @@ export const hostModel = (m?: RoleModel | null): ModelConfig => ({
   modelId: m ? JSON.stringify([m.provider, m.model]) : 'dsh-default',
   effort: m?.reasoningEffort === 'high' || m?.reasoningEffort === 'low' ? m.reasoningEffort : 'medium',
 })
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour12: false })
+const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false,
+})
+function clock(iso: string) {
+  const time = Date.parse(iso)
+  return Number.isFinite(time) ? timeFormatter.format(time) : 'Invalid Date'
+}
 const status = {
   planned: 'waiting',
   queued: 'waiting',
@@ -43,7 +49,7 @@ const permission = (v?: string) =>
         ? 'full_auto'
         : 'follow_dsh'
 
-function project(team: TeamView, source: string | undefined): TeamProject {
+export function studioTeam(team: TeamView, source?: string): TeamProject {
   const reviews = team.workflow?.reviews ?? []
   const rows: TeamMemberView[] = [
     {
@@ -66,6 +72,7 @@ function project(team: TeamView, source: string | undefined): TeamProject {
   const members: TeamMember[] = rows.map((m) => ({
     id: m.id,
     configuredModel: m.plan?.model,
+    sessionModel: m.model ?? team.model ?? null,
     originalModel: hostModel(m.model ?? team.model),
     branchPaused: team.pausedBranches?.includes(m.id),
     name: m.name,
@@ -239,13 +246,13 @@ function project(team: TeamView, source: string | undefined): TeamProject {
       : undefined,
   }
 }
-function single(runtime: Pick<HttpHost, 'store'>, t: Ticket): TeamProject {
+function single(runtime: Pick<HttpHost, 'store' | 'sessions'>, t: Ticket): TeamProject {
   const s = ticketStage(t),
     id = t.id,
     data = latestDelivery(runtime.store, t)
   const finished = t.ended?.outcome === 'completed' || t.ended?.outcome === 'merged'
   const events = memberEvents(t)
-  const result = project(
+  const result = studioTeam(
     {
       id,
       title: t.title,
@@ -263,6 +270,7 @@ function single(runtime: Pick<HttpHost, 'store'>, t: Ticket): TeamProject {
       commanderSessionId: t.assignments.some((a) => a.startedAt) ? workerSessionId(id) : undefined,
       commander: {
         ticketId: id,
+        model: runtime.sessions.model(workerSessionId(id)),
         events,
         state: t.ended
           ? finished
@@ -292,21 +300,21 @@ function single(runtime: Pick<HttpHost, 'store'>, t: Ticket): TeamProject {
   result.finalSummary = t.ended ? latestReport(t)?.summary : undefined
   return result
 }
-export function studioSnapshot(runtime: Pick<HttpHost, 'store' | 'teams'>) {
+export function studioSnapshot(runtime: Pick<HttpHost, 'store' | 'teams' | 'sessions'>) {
   const tickets = runtime.store.tickets.list(),
     byId = new Map(tickets.map((t) => [t.id, t]))
   const hidden = runtime.teams?.ticketIds() ?? new Set<string>()
   const teams = (runtime.teams?.studioViews() ?? []).map((t) => {
     if (t.sourceTicketId) hidden.add(t.sourceTicketId)
     const ticket = t.sourceTicketId && byId.get(t.sourceTicketId)
-    return project(t, ticket ? runtime.store.triggers.get(ticket.origin.triggerId)?.source : undefined)
+    return studioTeam(t, ticket ? runtime.store.triggers.get(ticket.origin.triggerId)?.source : undefined)
   })
   const archived = new Set(runtime.store.get(studioArchive) ?? [])
-  return [...teams, ...tickets.filter((t) => !hidden.has(t.id)).map((t) => single(runtime, t))]
+  return [...teams, ...tickets.filter((t) => !hidden.has(t.id) && !archived.has(t.id)).map((t) => single(runtime, t))]
     .filter((t) => !archived.has(t.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
-export function studioChanges(runtime: Pick<HttpHost, 'store' | 'teams'>, input: unknown) {
+export function studioChanges(runtime: Pick<HttpHost, 'store' | 'teams' | 'sessions'>, input: unknown) {
   const known = z.record(z.string().max(200), z.string().max(64)).parse(input)
   const rows: TeamProject[] = [],
     versions: Record<string, string> = {}

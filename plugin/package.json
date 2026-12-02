@@ -2,7 +2,7 @@
   "name": "@missher/dsh-superagent",
   "author": "DeepSeek Harness Team <team@dsh.dev>",
   "license": "MIT",
-  "version": "2.0.9",
+  "version": "2.0.13",
   "private": true,
   "description": "Gemini-SuperAgent workbench for DeepSeek Harness, with native conversations and durable team execution.",
   "type": "module",

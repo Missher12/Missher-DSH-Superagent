@@ -43,11 +43,20 @@ export function useStudio() {
     setLoaded(true)
     setError('')
   }, [])
+  const acceptTeam = useCallback((team: TeamProject) => {
+    // A poll started before creation can still carry the older list of IDs.
+    ++epoch.current
+    rows.current.set(team.id, team)
+    setTeams(current => [team, ...current.filter(row => row.id !== team.id)])
+  }, [])
+  const configEpoch = useRef(0)
   const refreshConfig = useCallback(async () => {
+    const seq = ++configEpoch.current
     const [next, list] = await Promise.all([
       settingsSnapshot(),
       request<WorkspaceItem[]>('studio/workspaces'),
     ])
+    if (seq !== configEpoch.current) return
     MODEL_OPTIONS.splice(1, Infinity, ...next.catalog.groups.flatMap(group =>
       group.models.map(model => ({ id: JSON.stringify([group.id, model.id]), label: group.id + ' / ' + model.name })),
     ))
@@ -88,6 +97,7 @@ export function useStudio() {
   }, [refresh, refreshConfig])
   return {
     teams,
+    acceptTeam,
     spaces,
     config,
     settings: config?.settings ?? defaults,

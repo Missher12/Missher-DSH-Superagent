@@ -8,8 +8,16 @@ export interface ContextPressure {
   percent: number
 }
 
+export interface SessionModel { provider: string; model: string; reasoningEffort?: string }
+export interface ModelCatalog {
+  default?: SessionModel | null
+  taskDefault?: SessionModel | null
+  groups: { id: string; models: { id: string; name: string; reasoning?: { efforts?: { id: string; name?: string }[] } }[] }[]
+}
+
 export interface TeamMember extends Studio.TeamMember {
-  configuredModel?: { provider: string; model: string; reasoningEffort?: string }
+  configuredModel?: SessionModel
+  sessionModel?: SessionModel | null
   originalModel?: Studio.ModelConfig
   branchPaused?: boolean
   pressure?: ContextPressure

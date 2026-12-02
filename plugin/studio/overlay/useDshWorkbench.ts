@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TEAM_PRESETS } from './data/seedData'
 import { useStudio } from './components/StudioState'
-import { buildRequest, modelValue, memberPlan, request, hostManage } from './host'
+import { buildRequest, memberPlan, request, hostManage } from './host'
 import { memberDisplayModel } from './member-model'
 import { saveSettings } from './settings'
 import type {
   AppSettings,
-  ModelConfig,
   NavPage,
   NewTaskDraft,
   TeamMember,
@@ -51,6 +50,7 @@ function createInitialDraft(workspaces: WorkspaceItem[], settings: AppSettings):
 export function useDshWorkbench() {
   const {
     teams: rawTeams,
+    acceptTeam,
     spaces: workspaces,
     settings,
     config,
@@ -69,7 +69,8 @@ export function useDshWorkbench() {
           const pressure = m.sessionId ? pressures[m.sessionId] : undefined
           const selection = m.sessionId ? models?.[m.sessionId] : undefined
           const displayModel = memberDisplayModel(m, selection, config?.catalog.groups)
-          return { ...m, displayModel, pressure, contextPercent: pressure?.percent ?? 0 }
+          const sessionModel = selection?.next ?? m.sessionModel ?? selection?.lastUsed ?? null
+          return { ...m, displayModel, sessionModel, pressure, contextPercent: pressure?.percent ?? 0 }
         }),
       })),
     [rawTeams, pressures, models, config],
@@ -150,32 +151,35 @@ export function useDshWorkbench() {
     encodeURIComponent(id)
   const handleDeleteTeam = (id: string) =>
     void run(() => request('studio/archive', 'POST', { id }), '已从工作台归档，原会话与文件仍可在 DSH 查看')
-  const handleCreateTask = (draft: NewTaskDraft) =>
-    void run(async () => {
-      if (busy.current) return
-      busy.current = true
-      try {
-        const body = JSON.stringify(draft)
-        if (createKey.current.body !== body) createKey.current = { body, id: crypto.randomUUID() }
-        const result = await request<{ id?: string; ticketId?: string }>(
-          draft.kind === 'team' ? 'local/teams/prepare' : 'local/tasks',
-          'POST',
-          buildRequest(draft, workspaces, createKey.current.id, settings.defaultModel,
-            config?.s.blocks.executor.value.model ?? config?.catalog.default),
-        )
-        const id = result.id ?? result.ticketId
-        if (!id) throw new Error('DSH 未返回任务编号')
+  const handleCreateTask = async (draft: NewTaskDraft) => {
+    if (busy.current) return
+    busy.current = true
+    try {
+      const body = JSON.stringify(draft)
+      if (createKey.current.body !== body) createKey.current = { body, id: crypto.randomUUID() }
+      const input = buildRequest(draft, workspaces, createKey.current.id, settings.defaultModel,
+        config?.s.blocks.executor.value.model ?? config?.catalog.default)
+      let id: string
+      if (draft.kind === 'team') {
+        const team = await request<TeamProject>('studio/prepare', 'POST', input)
+        acceptTeam(team)
+        id = team.id
+      } else {
+        const result = await request<{ ticketId: string }>('local/tasks', 'POST', input)
+        if (!result.ticketId) throw new Error('DSH 未返回任务编号')
+        id = result.ticketId
         await refresh()
-        handleSelectTeam(id)
-        setMemberModalOpen(true)
-        openTask(false)
-        setToast(
-          draft.kind === 'team' ? '已建立团队，在总执行对话里确认需求并发送「开工」。' : '已提交给 DSH 执行',
-        )
-      } finally {
-        busy.current = false
       }
-    })
+      handleSelectTeam(id)
+      setMemberModalOpen(true)
+      openTask(false)
+      setToast(draft.kind === 'team' ? '已建立团队，在总执行对话里确认需求并发送「开工」。' : '已提交给 DSH 执行')
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error))
+    } finally {
+      busy.current = false
+    }
+  }
   const savePlan = async (id: string, members: TeamMember[], maxRounds: number, revision?: number) => {
     const t = teams.find((t) => t.id === id)
     if (t?.kind !== 'team') throw new Error('单人任务不使用团队编排')
@@ -251,12 +255,6 @@ export function useDshWorkbench() {
   const handleSupplementContinue = (id: string, text: string) => handleSendMessage(id, '$commander', text)
   const handleContinueFinalReview = (id: string) =>
     handleSendMessage(id, 'coordinator', '请继续最终复核并交付。')
-  const handleUpdateMemberModel = (id: string, memberId: string, model: ModelConfig) =>
-    void run(async () => {
-      const m = teams.find((t) => t.id === id)?.members.find((x) => x.id === memberId)
-      if (!m?.sessionId) throw new Error('等待 DSH 创建会话后可切换模型')
-      await request('local/sessions/' + m.sessionId + '/model', 'PUT', modelValue(model) ?? null)
-    })
   const handleSwitchTeamWorkspace = () =>
     setToast('执行目录在创建时绑定。请从工作区新建任务以保留原交付的位置。')
   const handleToggleTeamWorktree = () => setToast('工作树模式在创建团队时选择。')
@@ -329,6 +327,7 @@ export function useDshWorkbench() {
     settings,
     error,
     loaded,
+    modelCatalog: config?.catalog,
     teams,
     darkMode,
     setDarkMode,
@@ -368,7 +367,6 @@ export function useDshWorkbench() {
     handleSendMessage,
     handleSupplementContinue,
     handleContinueFinalReview,
-    handleUpdateMemberModel,
     handleSwitchTeamWorkspace,
     handleToggleTeamWorktree,
     handleRetrySourceDelivery,

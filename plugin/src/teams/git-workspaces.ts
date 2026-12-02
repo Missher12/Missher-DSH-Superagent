@@ -23,7 +23,7 @@ export class GitWorkspaces {
   constructor(private readonly root: string, private readonly signal?: AbortSignal) {}
   private async run(directory: string, args: string[], allowFailure = false): Promise<{ output: string; code: number }> {
     this.signal?.throwIfAborted()
-    const hooks = join(this.root, '.hooks'); await mkdir(hooks, { recursive: true })
+    const hooks = join(this.root, '.hooks')
     return new Promise((resolve, reject) => {
       execFile('git', ['-c', `core.hooksPath=${hooks}`, '-c', 'core.longpaths=true', '-c', 'commit.gpgsign=false',
         '-c', 'user.name=Superagent', '-c', 'user.email=superagent@localhost', '-c', 'merge.autoStash=false',
@@ -38,14 +38,23 @@ export class GitWorkspaces {
   }
   private async text(directory: string, ...args: string[]) { return (await this.run(directory, args)).output }
   /** Only the selected repository root is admitted; a subdirectory would expand its scope. */
-  async plan(repository: string, id: string): Promise<GitTeam> {
-    const directory = await realpath(repository)
-    const top = await realpath(await this.text(directory, 'rev-parse', '--show-toplevel'))
+  async inspect(repository: string): Promise<{ directory: string; base: string }> {
+    const directory = await realpath(repository).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') throw new Error('工作区目录不存在，请重新选择工作区')
+      throw error
+    })
+    const topLevel = await this.run(directory, ['rev-parse', '--show-toplevel'], true)
+    if (topLevel.code !== 0 || !topLevel.output) throw new Error('当前目录无法用作 Git 工作区。可使用同目录串行，或选择可访问的 Git 项目根目录')
+    const top = await realpath(topLevel.output)
     if (relative(top, directory)) throw new Error('Git 并行需要选择项目的 Git 根目录')
     if (inside(directory, this.root)) throw new Error('Git 并行工作区不能放在原项目目录内，请调整工作区根目录')
     const base = (await this.run(directory, ['rev-parse', '--verify', 'HEAD'], true)).output
     if (!/^[a-f0-9]{40,64}$/.test(base)) throw new Error('Git 并行需要项目已有一次提交')
-    if (await this.text(directory, 'status', '--porcelain=v1', '-z')) throw new Error('原项目有未提交的修改，请先提交或选择同目录串行')
+    if (await this.text(directory, '--no-optional-locks', 'status', '--porcelain=v1', '-z')) throw new Error('原项目有未提交的修改，请先提交或选择同目录串行')
+    return { directory, base }
+  }
+  async plan(repository: string, id: string): Promise<GitTeam> {
+    const { directory, base } = await this.inspect(repository)
     return { repository: directory, base, integration: { repository: directory,
       directory: join(this.root, hash(id), 'integration'), branch: `superagent/${hash(id)}/integration`, inputs: [] }, members: {} }
   }
@@ -81,6 +90,7 @@ export class GitWorkspaces {
     return (await this.run(workspace.directory, ['rev-parse', '--verify', '-q', 'MERGE_HEAD'], true)).code === 0
   }
   async prepare(team: GitTeam, member: string, inputs: string[] = []): Promise<GitMerge> {
+    await mkdir(join(this.root, '.hooks'), { recursive: true })
     const workspace = member === 'coordinator' ? team.integration : team.members[member] ??= {
       repository: team.repository, directory: join(dirname(team.integration.directory), hash(member)),
       branch: `${team.integration.branch.slice(0, -'integration'.length)}member-${hash(member)}`, inputs: [] }

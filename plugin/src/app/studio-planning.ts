@@ -1,11 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-llm'
+import { planIssues } from '../teams/plan.ts'
 import { LocalTaskError } from '../sources/local.ts'
 import { z } from 'zod'
 import type { HttpHost } from './http.ts'
 import { sanitizeDecomposedPlan } from '../../studio/shared/plan.ts'
 
-export async function decompose(ctx: Context, runtime: HttpHost, body: unknown, signal: AbortSignal) {
+export async function decompose(ctx: Context, runtime: Pick<HttpHost, 'models'>, body: unknown, signal: AbortSignal) {
   const input = z
     .object({
       title: z.string().max(160),
@@ -83,6 +84,13 @@ export async function decompose(ctx: Context, runtime: HttpHost, body: unknown, 
         !plan.members.some((m) => m.responsibility === 'implementer')
       ) {
         problem = '成员中至少应分别包含一个 implementer 和一个 reviewer，请保留正确的英文字段值'
+        continue
+      }
+      const issues = planIssues(plan.members.map(member => ({
+        ...member, dependencies: member.dependsOn.filter(id => id !== 'coordinator'),
+      })))
+      if (issues.length) {
+        problem = issues.map(issue => issue.message).join('；')
         continue
       }
       return { plan }

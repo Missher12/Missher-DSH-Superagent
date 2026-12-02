@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FileCode2, FolderGit2, Info, Network, Plus, RotateCcw, Terminal, X } from 'lucide-react';
-import type { DeliverableFile, ModelConfig, TeamMember, TeamProject } from '../types/superagent';
-import { EFFORT_OPTIONS, MODEL_OPTIONS } from '../data/seedData';
+import type { DeliverableFile, ModelCatalog, TeamMember, TeamProject } from '../types/superagent';
+import { SessionModelFields } from './SessionModelFields';
 import { getDependencyLineage, getMemberInputs, wouldCreateCycle } from '../utils/workflow';
 import { MemberStatusText, ROLE_LABELS } from './StatusLabel';
 import { MemberDisclosure } from './MemberDisclosure';
 
 export interface MemberDetailsProps {
   team: TeamProject;
+  modelCatalog?: ModelCatalog;
   member: TeamMember;
   onClose: () => void;
   onSelectMember: (memberId: string) => void;
@@ -16,7 +17,6 @@ export interface MemberDetailsProps {
   onDisconnectDependency: (fromId: string, toId: string) => void;
   onOpenWorkflowEditor: () => void;
   onPreviewFile: (path: string) => void;
-  onUpdateMemberModel: (teamId: string, memberId: string, model: ModelConfig) => void;
 }
 
 interface Props extends MemberDetailsProps {
@@ -26,8 +26,8 @@ interface Props extends MemberDetailsProps {
 }
 
 export function MemberDetails({
-  team, member, memberDeliverables, open, onToggle, onClose, onSelectMember, onQuickAddAfter,
-  onConnectDependency, onDisconnectDependency, onOpenWorkflowEditor, onPreviewFile, onUpdateMemberModel,
+  team, member, modelCatalog, memberDeliverables, open, onToggle, onClose, onSelectMember, onQuickAddAfter,
+  onConnectDependency, onDisconnectDependency, onOpenWorkflowEditor, onPreviewFile,
 }: Props) {
   const [addUpstreamOpen, setAddUpstreamOpen] = useState(false);
   useEffect(() => setAddUpstreamOpen(false), [team.id, member.id]);
@@ -141,54 +141,7 @@ export function MemberDetails({
             </p>
           </section>
 
-          {/* Inline Model & Runtime Config */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                执行模型
-              </span>
-              <select
-                aria-label="节点执行模型"
-                value={member.model.modelId}
-                onChange={(e) =>
-                  onUpdateMemberModel(team.id, member.id, {
-                    ...member.model,
-                    modelId: e.target.value,
-                  })
-                }
-                className="w-full h-9 px-3 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
-              >
-                {MODEL_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                思考强度
-              </span>
-              <select
-                aria-label="节点思考强度"
-                value={member.model.effort}
-                onChange={(e) =>
-                  onUpdateMemberModel(team.id, member.id, {
-                    ...member.model,
-                    effort: e.target.value as ModelConfig['effort'],
-                  })
-                }
-                className="w-full h-9 px-3 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
-              >
-                {EFFORT_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </section>
+          <SessionModelFields key={member.sessionId ?? member.id} member={member} catalog={modelCatalog} />
 
           {/* Interactive Upstream & Downstream Dependency Manager */}
           <section className="space-y-3">

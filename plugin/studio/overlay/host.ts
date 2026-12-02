@@ -2,6 +2,7 @@ import type {
   ModelConfig,
   NewTaskDraft,
   TeamMember,
+  SessionModel,
   WorkspaceItem,
 } from './types/superagent.ts'
 
@@ -23,13 +24,13 @@ export async function request<T>(path: string, method = 'GET', value?: unknown):
     )
   return data
 }
-export type HostModel = { provider: string; model: string; reasoningEffort?: string }
+export type HostModel = SessionModel
 export const modelValue = (model: ModelConfig): HostModel | undefined => {
   if (model.modelId === 'dsh-default') return undefined
   const [provider, id] = JSON.parse(model.modelId)
   return { provider, model: id, reasoningEffort: model.effort }
 }
-const permissionValue = {
+export const permissionValue = {
   follow_dsh: undefined,
   read_only: 'read-only',
   workspace_write: 'workspace-write',
@@ -86,7 +87,7 @@ export function buildRequest(d: NewTaskDraft, spaces: WorkspaceItem[], requestId
     ),
     workflow: {
       maxRounds: d.maxReworkRounds,
-      workspace: d.executionMode === 'git_parallel' ? 'worktree' : 'shared',
+      workspace: directory && d.executionMode === 'git_parallel' ? 'worktree' : 'shared',
     },
     interfaceChecks: d.interfaceChecks?.map((c, i) => ({ ...c, id: 'check-' + i })),
   }

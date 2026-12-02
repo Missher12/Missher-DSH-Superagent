@@ -1,7 +1,7 @@
 /** Executor Session tools for reading ticket context, acknowledging requests, managing threads, handing back out-of-scope triggers, and reporting status. */
 import { z } from 'zod'
 import { liveTicket, type EngineForExecutor, type Ticket } from '../../core/index.ts'
-import { workerSessionId } from '../../executor/dsh.ts'
+import { workerSessionId } from '../../executor/messages.ts'
 import { IM_WORDS } from '../../infra/text.ts'
 import { readPullChanges } from '../../sources/github-read.ts'
 import { githubPullTarget, claimPull, findTicketPull, readPull } from '../../sources/github-pull.ts'

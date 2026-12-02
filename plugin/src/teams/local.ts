@@ -70,7 +70,7 @@ export class LocalTeams {
         if (this.require(target.team).phase !== 'reporting') return { kind: 'reject' }
         return next()
       }
-      if (!this.all().some(team => team.setupSessionId === agent.id)) return next()
+      if (!this.preparedTeam(agent.id)) return next()
       this.guardPrepared(agent)
       const discussing = await this.acceptPrepared(agent.id, messages.filter(message => message.source.kind === 'user'))
       if (discussing) return next()
@@ -88,11 +88,13 @@ export class LocalTeams {
     }))
   }
   private guardPrepared(agent: Agent): void {
-    if (this.preparedAgents.has(agent) || !this.all().some(team => team.setupSessionId === agent.id)) return
+    if (this.preparedAgents.has(agent)) return
+    const team = this.preparedTeam(agent.id)
+    if (!team) return
     this.preparedAgents.add(agent)
-    if (this.all().some(team => team.setupSessionId === agent.id && team.confirmStart)) {
+    if (team.confirmStart) {
       const section = agent.ctx.systemPrompt?.section({ name: 'superagent-discussion', order: 10000, interpolate: false,
-        text: '项目需求：' + (this.all().find(team => team.setupSessionId === agent.id)?.request.instructions ?? '') + '\n你是本项目的总执行。与用户讨论需求、约束和验收条件，明确尚待选择的问题，讨论期间不执行工具。用户单独发送“开工”或“start work”后，插件才移交给执行团队。' })
+        text: '项目需求：' + (team.request.instructions ?? '') + '\n你是本项目的总执行。与用户讨论需求、约束和验收条件，明确尚待选择的问题，讨论期间不执行工具。用户单独发送“开工”或“start work”后，插件才移交给执行团队。' })
       if (section) this.releases.push(section)
     }
     this.releases.push(agent.ctx.tools.restrict({ allow: [] }), agent.ctx.tools.guard(() => '准备会话不执行工具，请使用 Superagent 工作流。'))
@@ -172,10 +174,25 @@ export class LocalTeams {
     return [...files.values()]
   }
 
+  private readOnly(permission: string): boolean {
+    return permission === 'read-only' || this.context.permissionPresets.resolve?.(permission)?.sandbox === 'read-only'
+  }
+  async gitAvailability(workspaceId: string, preset?: string) {
+    const local = this.runtime.local!
+    const workspace = local.workspaces().find(item => item.id === workspaceId)
+    if (!workspace) throw new LocalTaskError('找不到已登记的工作区，请重新选择')
+    if (this.readOnly(local.resolvePermissionPreset(preset))) return { available: false, reason: '只读任务使用同目录串行。' }
+    try {
+      await this.git.inspect(workspace.directory)
+      return { available: true }
+    } catch (error) {
+      return { available: false, reason: error instanceof Error ? error.message : String(error) }
+    }
+  }
   private async gitPlan(request: TeamPreparation, id: string, permission: string): Promise<GitTeam | undefined> {
     if (request.workflow?.workspace !== 'worktree') return
     if (!request.directory) throw new LocalTaskError('Git 并行需要先选择已有 Git 项目')
-    if (permission === 'read-only' || this.context.permissionPresets.resolve?.(permission)?.sandbox === 'read-only') throw new LocalTaskError('Git 并行需要可修改工作区的权限；只读任务请选择同目录串行')
+    if (this.readOnly(permission)) throw new LocalTaskError('Git 并行需要可修改工作区的权限；只读任务请选择同目录串行')
     try { return await this.git.plan(request.directory, id) }
     catch (error) { throw new LocalTaskError(error instanceof Error ? error.message : String(error)) }
   }
@@ -206,6 +223,16 @@ export class LocalTeams {
     }
   }
 
+  private preparedTeam(sessionId: string): TeamRecord | undefined {
+    const prefix = 'superagent-setup-'
+    if (!sessionId.startsWith(prefix)) return undefined
+    const team = this.runtime.store.get(records(sessionId.slice(prefix.length)))
+    return team?.setupSessionId === sessionId ? team : undefined
+  }
+  isDraftSession(sessionId: string): boolean {
+    const team = this.preparedTeam(sessionId)
+    return team?.phase === 'draft' && !team.stoppedAt
+  }
   async prepare(value: TeamPreparation): Promise<TeamView> {
     const parsed = TeamPreparationSchema.parse(value), { confirmStart, initialObjective, ...input } = parsed
     const id = key('local-team', input.requestId), encoded = JSON.stringify(parsed)
@@ -230,7 +257,7 @@ export class LocalTeams {
     return this.get(id)
   }
   async acceptPrepared(sessionId: string, messages: readonly UserMessage[]): Promise<boolean | void> {
-    const team = this.all().find(team => team.setupSessionId === sessionId)
+    const team = this.preparedTeam(sessionId)
     if (!team) throw new LocalTaskError('找不到这个团队')
     if (team.stoppedAt || this.stopped) throw new LocalTaskError('团队已停止')
     const input = messages.filter(message => message.source.kind === 'user' && message.content.length)
@@ -251,7 +278,7 @@ export class LocalTeams {
       ? await this.context.sessionController.projections({ sessionId: agent.id }, this.runtime.lifetime)
       : null
     const selected = (projection?.kind === 'sequenced' ? projection.values.modelSelection?.next : undefined)
-      ?? agent?.session.requestHeader()?.config
+      ?? agent?.session.requestHeader()?.config ?? this.runtime.store.get(sessionModels(sessionId))
     const permissionPreset = this.runtime.local!.resolvePermissionPreset(agent ? this.context.permissionPresets.current(agent.session) : team.permissionPreset)
     this.patch(team.id, current => {
       if (current.phase === 'draft') {
@@ -1272,7 +1299,7 @@ ${this.handoffContext(team, team.members)}${this.gitInstructions(team)}${team.gi
       instructions: coordinator ? team.request.instructions : plan!.plan.instructions, dependencies: coordinator ? [] : plan!.plan.dependencies,
       state, ticketId: ticket?.id, sessionId, directory: ticket?.execution?.directory ?? (coordinator ? team.git?.integration.directory : team.git?.members[id]?.directory) ?? team.directory,
       branch: coordinator ? team.git?.integration.branch : team.git?.members[id]?.branch,
-      model: sessionId && team.phase !== 'draft' ? this.runtime.sessions.model(sessionId) : coordinator ? team.request.model : plan?.plan.model ?? team.request.model,
+      model: sessionId && (team.phase !== 'draft' || !team.stoppedAt) ? this.runtime.sessions.model(sessionId) : coordinator ? team.request.model : plan?.plan.model ?? team.request.model,
       summary: report?.summary ?? '', attention: ticket?.attention?.question ?? (ticket?.ended && !done(ticket) ? ticket.ended.reason ?? report?.summary ?? '此成员已结束执行，尚未完成分工；已产生的文件仍保留。' : undefined), retry: !!ticket && canRetry(ticket), tools: live?.tools ?? [], events: fullHistory ? events : events.slice(0, 16),
       delivery: latestDelivery(this.runtime.store, ticket), running: live?.running ?? false, quotaWait: state === 'working' && !!live?.quotaWait }
   }
@@ -1285,7 +1312,7 @@ ${this.handoffContext(team, team.members)}${this.gitInstructions(team)}${team.gi
       ticketId: commanderTicket?.id, sessionId: commanderSessionId, directory: team.directory, branch: team.git?.integration.branch,
       state: team.stoppedAt ? 'stopped' : commanderTicket ? 'queued' : 'planned',
       summary: commanderTicket ? latestReport(commanderTicket)?.summary ?? '' : '', retry: !!commanderTicket && canRetry(commanderTicket),
-      attention: commanderTicket?.attention?.question, model: commanderSessionId && team.phase !== 'draft' ? this.runtime.sessions.model(commanderSessionId) : team.request.model,
+      attention: commanderTicket?.attention?.question, model: commanderSessionId && (team.phase !== 'draft' || !team.stoppedAt) ? this.runtime.sessions.model(commanderSessionId) : team.request.model,
       tools: [], running: false, ...(commanderSessionId ? this.runtime.sessions.activity(commanderSessionId) : {}),
     } : { sessionId: this.runtime.masterId, directory: this.runtime.machine.stateDir, model: this.runtime.sessions.model(this.runtime.masterId), ...this.runtime.sessions.activity(this.runtime.masterId) }
     if (commanderTicket && team.commanderReporting && !team.stoppedAt) {

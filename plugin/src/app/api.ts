@@ -1,4 +1,5 @@
 /** Type-only management API contract between the web panel and host routes, imported by the panel without bundling host code. */
+import type { TeamProject } from '../../studio/shared/workbench.ts'
 import type { LocalRequest, LocalTasks } from '../sources/local.ts'
 import type { McpClientRequest, McpTasks } from '../sources/mcp.ts'
 import type { z } from 'zod'
@@ -30,6 +31,7 @@ export interface Api {
   'POST feishu/connect': { body: FeishuConnectRequest; response: FeishuConnectResult }
   'GET local/workbench': { query?: { session?: string; team?: string }; response: WorkbenchView }
   'POST local/teams': { body: TeamRequest; response: Awaited<ReturnType<LocalTeams['create']>> }
+  'POST studio/prepare': { body: TeamPreparation; response: TeamProject }
   'POST local/teams/prepare': { body: TeamPreparation; response: Awaited<ReturnType<LocalTeams['prepare']>> }
   'PUT local/teams/:id/plan': { body: TeamEdit; response: Awaited<ReturnType<LocalTeams['updatePlan']>> }
   'PUT local/teams/:id/acceptance': { body: TeamControls; response: Awaited<ReturnType<LocalTeams['controls']>> }
@@ -50,6 +52,7 @@ export interface Api {
   'POST mcp/clients/:id/enabled': { body: { enabled: boolean }; response: Awaited<ReturnType<McpTasks['setEnabled']>> }
   'DELETE mcp/clients/:id': { response: Awaited<ReturnType<McpTasks['removeClient']>> }
   'GET local/board': { query: Paged & { column: LocalBoardColumn; q?: string }; response: ReturnType<typeof import('./views/tickets.ts').localBoard> }
+  'GET local/workspaces/:id/git-mode': { query?: { permissionPreset?: string }; response: Awaited<ReturnType<LocalTeams['gitAvailability']>> }
   'GET local/workspaces': { response: ReturnType<LocalTasks['workspaces']> }
   'GET local/permissions': { response: ReturnType<LocalTasks['permissions']> }
   'POST local/workspaces': { body: { directory: string; title?: string }; response: Awaited<ReturnType<LocalTasks['addWorkspace']>> }

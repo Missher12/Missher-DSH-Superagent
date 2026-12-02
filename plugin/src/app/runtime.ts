@@ -134,6 +134,7 @@ export class Runtime extends Service implements SourceHost {
       const sessions = this.sessions = new Sessions({ context: ctx, store, prompts, effects, health: board.claim('models'), get masterId() { return runtime.masterId },
         lifetime: this.lifetime, local: machine.mode === 'local',
         closing: () => this.closing(), environment,
+        isDraftSession: id => this.teams?.isDraftSession(id) ?? false,
         githubTeamMember: id => {
           const root = this.teams?.sourceTicket(id)
           return !!root && store.triggers.get(root.origin.triggerId)?.source === 'github'
