@@ -7,7 +7,7 @@
 <p>派出项目任务，回来查看进度、执行过程与结果。</p>
 
 <p>
-  <a href="https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.9"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.0.9-4D6BFE?style=flat-square" alt="版本: 2.0.9"></a>
+  <a href="https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.13"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.0.13-4D6BFE?style=flat-square" alt="版本: 2.0.13"></a>
   <a href="https://github.com/Missher12/Missher-DSH-Superagent"><img src="https://img.shields.io/badge/%E6%96%87%E6%A1%A3-%E4%B8%AD%E6%96%87-4D6BFE?style=flat-square" alt="文档: 中文"></a>
   <a href="https://github.com/Missher12/Missher-DSH-Superagent/blob/main/LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF-MIT-6B7280?style=flat-square" alt="许可: MIT"></a>
 </p>
@@ -19,8 +19,8 @@
 ---
 
 <!-- current-source -->
-当前版本：**2.0.9** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Superagent/tree/main) · [Release 与安装包](https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.9)。
-成员卡片在「上下文」下方显示模型名。已交付节点优先显示最后实际使用的模型。点成员可打开 DSH 原生对话、轨迹和上下文。
+当前版本：**2.0.13** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Superagent/tree/main) · [Release 与安装包](https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.13)。
+AI 拆解会保留所选执行方式，普通文件夹可直接创建团队。新建团队后直接进入总执行会话。点成员可查看 DSH 原生对话、轨迹和上下文。
 <!-- /current-source -->
 
 ## 功能一览
@@ -38,7 +38,7 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.9) 下载对应版本的 `.tgz` 安装包。
+1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Superagent/releases/tag/v2.0.13) 下载对应版本的 `.tgz` 安装包。
 2. 在 DSH **插件 → 添加插件** 中选择下载的文件，安装并启用；按宿主提示重新加载或正常重启。
 3. 打开侧栏 **Superagent**，从左上角工作区菜单新建任务，或在聊天中明确要求派单。
 
